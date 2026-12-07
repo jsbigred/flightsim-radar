@@ -1,0 +1,30 @@
+// Makes public/map.json: world coastlines (Natural Earth, public domain), airports (airport-data-js, CC BY 4.0)
+// and cities for the search (GeoNames, CC BY 4.0).
+const fs = require('node:fs'), path = require('node:path');
+const topojson = require('topojson-client');
+const airports = require('airport-data-js');
+
+(async () => {
+  const land = require('world-atlas/land-10m.json');
+  const lines = topojson.mesh(land, land.objects.land).coordinates;
+  const coast = [];
+  for (const line of lines) for (let i = 0; i < line.length - 1; i += 40) {
+    const pts = line.slice(i, i + 41).map(([lon, lat]) => [+lat.toFixed(3), +lon.toFixed(3)]);
+    const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+    coast.push({ box: [Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)], pts });
+  }
+  const list = [];
+  for (const [type, big] of [['large_airport', 2], ['medium_airport', 1], ['small_airport', 0]]) {
+    for (const a of await airports.getAirportsByType(type)) {
+      const lat = Number(a.latitude), lon = Number(a.longitude);
+      // no ICAO code = mostly heliports and seaplane docks: only shown zoomed in
+      if (Number.isFinite(lat) && Number.isFinite(lon)) list.push([a.icao || a.iata, +lat.toFixed(4), +lon.toFixed(4), a.icao ? big : 0]);
+    }
+  }
+  const cities = require('all-the-cities').sort((a, b) => b.population - a.population)
+    .map((c) => [c.name, c.country, c.country === 'US' ? c.adminCode : '', +c.loc.coordinates[1].toFixed(3), +c.loc.coordinates[0].toFixed(3)]);
+  const out = path.join(__dirname, 'public', 'map.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify({ coast, airports: list, cities }));
+  console.log(`map.json: ${coast.length} coast pieces, ${list.length} airports, ${cities.length} cities, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);
+})();

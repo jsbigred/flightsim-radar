@@ -1,0 +1,28 @@
+{
+  "name": "flightsim-radar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Old-school radar scope on an iPad, fed by a flight simulator on the PC",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "map": "node build-map.js",
+    "prestart": "node build-map.js",
+    "start": "node server.js",
+    "test": "node --test --test-force-exit test.js",
+    "build": "node build-map.js && node build-exe.js"
+  },
+  "dependencies": {
+    "node-simconnect": "^4.2.1"
+  },
+  "devDependencies": {
+    "airport-data-js": "^4.1.2",
+    "all-the-cities": "^3.1.0",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radar">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<style>
+  :root { --green: #4dff88; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; position: fixed; inset: 0; }
+  body.flip #stage { transform: rotate(180deg); }
+  #stage { position: absolute; inset: 0; font-family: var(--mono); }
+  canvas { position: absolute; border-radius: 50%; }
+  button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: rgba(0, 24, 10, .82); border: 1.5px solid #1f7a44; border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
+  .pill { width: 96px; height: 44px; font-size: 14px; }
+  button:active { background: #1f7a44; color: #fff; }
+  button:disabled { opacity: .35; }
+  #range { position: absolute; transform: translate(-50%, -50%); color: var(--green); font: 600 20px var(--mono); width: 96px; text-align: center; background: rgba(0, 24, 10, .82); border-radius: 8px; padding: 4px 0; }
+  .panel { position: absolute; width: 790px; height: 790px; border-radius: 50%; background: #03140a; border: 2px solid #1f7a44; display: none; color: var(--green); }
+  .panel.on { display: block; }
+  .panel p { position: absolute; margin: 0; width: 460px; left: 395px; transform: translate(-50%, -50%); text-align: center; font: 600 15px var(--mono); color: #3fbf74; }
+  #dim { position: absolute; inset: 0; background: #000; pointer-events: none; }
+  .panel button { height: 54px; border-radius: 10px; }
+  #query { position: absolute; left: 395px; top: 108px; width: 420px; height: 46px; transform: translate(-50%, -50%); border-bottom: 2px solid #1f7a44; font: 600 24px/46px var(--mono); text-align: center; white-space: nowrap; overflow: hidden; }
+  #query.empty { color: #2f8f58; font-weight: 400; font-size: 18px; }
+  .panel .hit { width: 480px; height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" aria-label="Radar scope"></canvas>
+  <button id="less" aria-label="Show a smaller area" style="width:60px">&minus;</button>
+  <div id="range"></div>
+  <button id="more" aria-label="Show a larger area" style="width:60px">+</button>
+  <button id="mode" class="pill"></button>
+  <button id="find" class="pill">SEARCH</button>
+  <button id="menuOpen" class="pill">MENU</button>
+  <div id="menu" class="panel" role="dialog" aria-label="Menu"></div>
+  <div id="search" class="panel" role="dialog" aria-label="Search for a place"><div id="query" aria-live="polite"></div></div>
+</div>
+<div id="dim"></div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const canvas = $('c'), g = canvas.getContext('2d');
+const RANGES = [2, 5, 10, 20, 40, 80];             // nautical miles
+const SWEEP = 5000;                                // ms per turn
+const GREEN = '77,255,136', rgba = (a) => `rgba(${GREEN},${a})`;
+const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
+
+// --- settings, kept on each iPad ---
+const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false };
+let saved = { ...DEFAULTS };
+try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
+if (!RANGES.includes(saved.range)) saved.range = DEFAULTS.range;
+const save = () => { try { localStorage.radar = JSON.stringify(saved); } catch {} layout(); };
+
+// --- layout: the case shows a circle of 76 mm radius; a 10.2" iPad has 132 points per inch, so 395 points ---
+let R = 100, W = 0;
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  R = Math.max(120, Math.min(395, Math.min(w, h) / 2 - 2) + saved.dr);
+  const cx = w / 2 + saved.dx, cy = h / 2 + saved.dy, dpr = Math.min(2, devicePixelRatio || 1);
+  W = 2 * R;
+  canvas.width = canvas.height = Math.round(W * dpr);
+  canvas.style.cssText = `width:${W}px;height:${W}px;left:${cx - R}px;top:${cy - R}px`;
+  g.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
+  const put = (el, x, y) => { el.style.left = cx + x + 'px'; el.style.top = cy + y + 'px'; };
+  put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
+  put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);
+  for (const id of ['search', 'menu']) $(id).style.cssText = `left:${cx - 395}px;top:${cy - 395}px;transform:scale(${R / 395})`;
+  $('range').textContent = saved.range + ' NM';
+  $('less').disabled = saved.range === RANGES[0];
+  $('more').disabled = saved.range === RANGES[RANGES.length - 1];
+  $('mode').textContent = saved.headUp ? 'HEAD UP' : 'NORTH UP';
+  $('dim').style.opacity = saved.dim;
+  document.body.classList.toggle('flip', saved.flip);
+}
+addEventListener('resize', layout);
+const step = (d) => { saved.range = RANGES[Math.min(RANGES.length - 1, Math.max(0, RANGES.indexOf(saved.range) + d))]; repaint(); save(); };
+$('less').onclick = () => step(-1);
+$('more').onclick = () => step(1);
+$('mode').onclick = () => { saved.headUp = !saved.headUp; repaint(); save(); };
+
+// --- data from the PC ---
+let own = null, source = null, place = '', flying = false, heard = 0, selected = null;
+const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
+let es;
+function connect() { if (es) es.close(); es = new EventSource('/events'); es.onmessage = report; }
+function report(e) {
+  const d = JSON.parse(e.data), t = performance.now();
+  heard = t;
+  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = null; }
+  source = d.source; place = d.place || ''; flying = d.flying; own = d.own;
+  $('back').style.visibility = flying ? 'visible' : 'hidden';
+  for (const p of d.planes) {
+    const k = planes.get(p.id);
+    if (k) { k.now = p; k.at = t; } else planes.set(p.id, { now: p, at: t, shown: null, shownAt: 0, trail: [] });
+  }
+  if (own) loadMap();
+}
+// Safari can leave a dead stream after the iPad sleeps. Never reload the page: with the PC off that strands it on an error.
+setInterval(() => { if (performance.now() - heard > 8000) connect(); }, 5000);
+
+let map = { coast: [], airports: [] }, mapAt = null, mapBusy = false;
+async function loadMap() {
+  if (mapBusy || (mapAt && Math.hypot(own.lat - mapAt.lat, dLon(own.lon, mapAt.lon) * Math.cos(rad(own.lat))) < .5)) return;
+  mapBusy = true;
+  const at = { lat: own.lat, lon: own.lon };
+  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapAt = at; } } catch {}
+  mapBusy = false;
+}
+
+// --- geometry: miles from us, turned to the display, then pixels ---
+const dLon = (a, b) => mod(a - b + 180, 360) - 180;
+const turn = () => (saved.headUp && own && !own.fixed ? own.hdg : 0);
+let P = 1, cosT = 1, sinT = 0, cosLat = 1;
+function xy(lat, lon) {
+  const e = dLon(lon, own.lon) * 60 * cosLat, n = (lat - own.lat) * 60, k = P / saved.range;
+  return [(e * cosT - n * sinT) * k, -(e * sinT + n * cosT) * k];
+}
+const bearing = (x, y) => mod(Math.atan2(x, -y) * 180 / Math.PI, 360);     // on the display, 0 = up
+const miles = (p) => Math.hypot(dLon(p.lon, own.lon) * 60 * cosLat, (p.lat - own.lat) * 60);
+
+function repaint() { const t = performance.now(); for (const k of planes.values()) { if (k.shown) { k.shown = k.now; k.shownAt = t; } } }
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!own) return;
+  const r = canvas.getBoundingClientRect(), s = saved.flip ? -1 : 1;
+  const x = s * (e.clientX - r.left - r.width / 2), y = s * (e.clientY - r.top - r.height / 2);
+  let best = null, near = 34;
+  for (const [id, k] of planes) if (k.shown) {
+    const [px, py] = xy(k.shown.lat, k.shown.lon), d = Math.hypot(px - x, py - y);
+    if (d < near && Math.hypot(px, py) < P) { near = d; best = id; }
+  }
+  selected = best === selected ? null : best;
+});
+
+// --- drawing ---
+const mono = (size, weight = 400) => `${weight} ${size}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+function text(s, x, y, size, a = 1, weight = 400, align = 'center') { g.font = mono(size, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = rgba(a); g.fillText(s, x, y); }
+function circle(r) { g.beginPath(); g.arc(0, 0, r, 0, 7); }
+
+function drawMap() {
+  const far = P * 1.1;
+  g.strokeStyle = 'rgba(60,170,130,.55)'; g.lineWidth = 1.2; g.beginPath();
+  for (const line of map.coast) {
+    let last = null;
+    for (const [lat, lon] of line) {
+      const q = xy(lat, lon);
+      if (last && (Math.hypot(...q) < far * 2 || Math.hypot(...last) < far * 2)) { g.moveTo(...last); g.lineTo(...q); }
+      last = q;
+    }
+  }
+  g.stroke();
+  for (const [name, lat, lon, big] of map.airports) {
+    if (saved.range > 40 ? big < 2 : saved.range > 10 ? big < 1 : false) continue;
+    const [x, y] = xy(lat, lon);
+    if (Math.hypot(x, y) > P - 8) continue;
+    g.strokeStyle = rgba(.45); g.lineWidth = 1.2; g.strokeRect(x - 3.5, y - 3.5, 7, 7);
+    text(name, x, y + 13, 11, .45);
+  }
+}
+
+function drawScale() {
+  g.lineWidth = 1; g.strokeStyle = rgba(.22);
+  for (let i = 1; i <= 4; i++) { circle(P * i / 4); g.stroke(); }
+  g.beginPath(); g.moveTo(-P, 0); g.lineTo(P, 0); g.moveTo(0, -P); g.lineTo(0, P); g.stroke();
+  for (const i of [1, 2, 3]) text(saved.range * i / 4 + '', P * i / 4 * .707 + 8, -P * i / 4 * .707 - 6, 11, .5);
+  g.strokeStyle = rgba(.7); g.lineWidth = 1.5; circle(P); g.stroke();
+  for (let d = 0; d < 360; d += 5) {
+    const a = rad(d - turn()), s = Math.sin(a), c = -Math.cos(a), len = d % 10 ? 4 : 8;
+    g.beginPath(); g.moveTo(s * P, c * P); g.lineTo(s * (P + len), c * (P + len)); g.stroke();
+    if (d % 30 === 0) text({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d] || String(d / 10).padStart(2, '0'), s * (P + 18), c * (P + 18), d % 90 ? 13 : 16, d % 90 ? .8 : 1, 600);
+  }
+}
+
+function drawSweep(deg) {
+  for (let i = 0; i < 45; i++) {                    // fading wedge behind the beam
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, P, rad(deg - 90 - (i + 1) * 1.4), rad(deg - 90 - i * 1.4)); g.closePath();
+    g.fillStyle = rgba(.16 * (1 - i / 45) ** 2); g.fill();
+  }
+  g.strokeStyle = rgba(.8); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(P * Math.sin(rad(deg)), -P * Math.cos(rad(deg))); g.stroke();
+}
+
+function drawOwn() {
+  g.save();
+  g.rotate(rad((own.hdg || 0) - turn()));
+  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath();
+  if (own.fixed) { g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); }
+  else { g.moveTo(0, -11); g.lineTo(0, 10); g.moveTo(-10, -1); g.lineTo(10, -1); g.moveTo(-5, 9); g.lineTo(5, 9); }
+  g.stroke(); g.restore();
+}
+
+const arrow = (p) => (p.vs > 300 ? '↑' : p.vs < -300 ? '↓' : ' ');
+function drawPlanes(t) {
+  const list = [];
+  for (const [id, k] of planes) {
+    if (!k.shown) continue;
+    const [x, y] = xy(k.shown.lat, k.shown.lon), r = Math.hypot(x, y);
+    if (r > P - 4) continue;
+    list.push({ id, k, x, y, r, a: .35 + .65 * Math.max(0, 1 - (t - k.shownAt) / SWEEP) });
+  }
+  list.sort((a, b) => (b.id === selected) - (a.id === selected) || a.r - b.r);
+  const taken = list.map(({ x, y }) => [x - 6, y - 6, 12, 12]);
+  // keep labels off the buttons, the top readout and the status line
+  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-165, -P + 8, 330, selected !== null && planes.has(selected) ? 78 : 50]);
+  let labels = 0;
+  for (const q of list) {
+    const { k, x, y, a } = q, p = k.shown, sel = q.id === selected;
+    k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) { g.fillStyle = rgba(a * .12 * (i + 1)); g.beginPath(); g.arc(tx, ty, 2, 0, 7); g.fill(); } });
+    const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / saved.range);   // line = where it will be in a minute
+    g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke();
+    g.fillStyle = sel ? '#fff' : rgba(a); g.beginPath(); g.arc(x, y, sel ? 5.5 : 4.5, 0, 7); g.fill();
+    if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x - 11, y - 11, 22, 22); }
+    if (labels >= 30 && !sel) continue;
+    const l1 = p.call || p.type || '?', l2 = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + arrow(p) + p.type;
+    g.font = mono(13, 600);
+    const tw = Math.max(g.measureText(l1).width, g.measureText(l2).width), th = 30;
+    const spot = [[14, -th - 4], [14, 6], [-14 - tw, -th - 4], [-14 - tw, 6], [-tw / 2, -th - 14], [-tw / 2, 14]].map(([ox, oy]) => [x + ox, y + oy, tw, th])
+      .find((b) => [[b[0], b[1]], [b[0] + tw, b[1]], [b[0], b[1] + th], [b[0] + tw, b[1] + th]].every(([cx, cy]) => Math.hypot(cx, cy) < P - 2)
+        && !taken.some((o) => b[0] < o[0] + o[2] + 6 && b[0] + b[2] + 6 > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]));
+    if (!spot) continue;                            // no clear space: the blip still shows
+    taken.push(spot); labels++;
+    g.fillStyle = 'rgba(3,18,9,.7)'; g.fillRect(spot[0] - 2, spot[1], tw + 4, th);
+    text(l1, spot[0], spot[1] + 8, 13, sel ? 1 : a, 600, 'left');
+    text(l2, spot[0], spot[1] + 23, 13, sel ? 1 : a * .85, 400, 'left');
+  }
+}
+
+function drawReadout() {
+  const k = selected !== null && planes.get(selected);
+  if (k && k.shown) {
+    const p = k.now;
+    g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-165, -P + 10, 330, 70);
+    text([p.call, p.type].filter(Boolean).join('  '), 0, -P + 24, 18, 1, 600);
+    text(`${p.alt.toLocaleString('en-US')} ft${arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
+    text(`${miles(p).toFixed(1)} NM away`, 0, -P + 67, 15);
+  } else { g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-110, -P + 14, 220, place ? 38 : 20); text(source, 0, -P + 24, 13, .7, 600); if (place) text(place.length > 24 ? place.slice(0, 23) + '\u2026' : place, 0, -P + 42, 15, 1, 600); }
+}
+
+let lastDeg = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  P = R - 32;
+  g.clearRect(-R, -R, W, W);
+  const bg = g.createRadialGradient(0, 0, 0, 0, 0, R);
+  bg.addColorStop(0, '#05200f'); bg.addColorStop(1, '#020b05');
+  g.fillStyle = bg; circle(R); g.fill();
+  const deg = mod(t / SWEEP * 360, 360);
+  const linked = heard && t - heard < 5000;
+  if (own && linked) {
+    cosLat = Math.cos(rad(own.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
+    for (const [id, k] of planes) {
+      if (t - k.at > 12000) { planes.delete(id); if (id === selected) selected = null; continue; }
+      const b = bearing(...xy(k.now.lat, k.now.lon));
+      if (mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
+        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); if (k.trail.length > 4) k.trail.shift(); }
+        k.shown = k.now; k.shownAt = t;
+      }
+    }
+    g.save(); circle(P); g.clip(); drawMap(); drawSweep(deg); g.restore();
+    drawScale(); drawPlanes(t); drawOwn();
+    g.save(); circle(P - 2); g.clip(); drawReadout(); g.restore();
+  } else {
+    g.save(); circle(P); g.clip(); drawSweep(deg); g.restore();
+    drawScale();
+    text(linked ? 'NO PLANES YET' : 'NO LINK TO PC', 0, -60, 22, 1, 600);
+    text(linked ? 'Start a flight on the PC' : 'Is the radar program running?', 0, -30, 15, .8);
+  }
+  lastDeg = deg;
+}
+
+// --- panels over the scope. Everything stays inside the circle, so the iPad can stay in the case ---
+let panel = $('menu');
+function key(label, x, y, w, onclick, cls = '') {
+  const b = document.createElement('button');
+  b.textContent = label; b.className = cls; b.onclick = onclick;
+  Object.assign(b.style, { left: 395 + x + 'px', top: 395 + y + 'px' });
+  if (w) b.style.width = w + 'px';
+  panel.append(b);
+  return b;
+}
+function label(s, y) { const p = document.createElement('p'); p.textContent = s; p.style.top = 395 + y + 'px'; panel.append(p); }
+// limits keep the circle, and so this menu, on the screen
+const limit = { dx: 60, dy: 60, dr: 60 };
+const nudge = (k, d) => () => { saved[k] = Math.max(-limit[k], Math.min(limit[k], saved[k] + d * (saved.flip && k !== 'dr' ? -1 : 1))); save(); };
+const dim = (d) => () => { saved.dim = Math.max(0, Math.min(.8, +(saved.dim + d).toFixed(1))); save(); };
+
+label('LINE UP THE CIRCLE WITH THE CASE', -262);
+key('SMALLER', -150, -210, 140, nudge('dr', -2)); key('UP', 0, -210, 140, nudge('dy', -2)); key('BIGGER', 150, -210, 140, nudge('dr', 2));
+key('LEFT', -150, -148, 140, nudge('dx', -2)); key('DOWN', 0, -148, 140, nudge('dy', 2)); key('RIGHT', 150, -148, 140, nudge('dx', 2));
+label('SCREEN', -84);
+key('DIMMER', -75, -34, 140, dim(.2)); key('BRIGHTER', 75, -34, 140, dim(-.2));
+label('PICTURE', 30);
+key('FLIP', -150, 80, 140, () => { saved.flip = !saved.flip; save(); });
+key('RESET', 0, 80, 140, () => { Object.assign(saved, { dx: 0, dy: 0, dr: 0, dim: 0, flip: false }); save(); });
+// only reload if the PC answers: otherwise the iPad is stuck on an error page
+key('RELOAD', 150, 80, 140, async () => { try { if ((await fetch('/', { cache: 'no-store' })).ok) location.reload(); } catch {} });
+key('CLOSE', 0, 190, 180, () => $('menu').classList.remove('on'));
+$('menuOpen').onclick = () => $('menu').classList.add('on');
+
+// --- search: its own keyboard, because the case covers most of the iPad's ---
+panel = $('search');
+let query = '', asked = 0, hits = [];
+const hitButtons = [0, 1, 2, 3].map((i) => key('', 0, -222 + i * 54, 0, () => hits[i] && goTo(hits[i]), 'hit'));
+['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].forEach((row, r) => [...row].forEach((c, i) => key(c, (i - (row.length - 1) / 2) * 56, 10 + r * 60, 50, () => type(c))));
+key('SPACE', -62, 190, 190, () => type(' '));
+key('DELETE', 98, 190, 110, () => type(null));
+key('CLOSE', -96, 262, 120, () => showSearch(false));
+const back = key('BACK TO FLIGHT', 68, 262, 190, () => goTo({ home: true }));
+back.id = 'back';
+back.style.visibility = 'hidden';
+$('find').onclick = () => showSearch(true);
+
+function showSearch(on) { $('search').classList.toggle('on', on); query = ''; showHits([]); }
+function showHits(list) {
+  hits = list;
+  $('query').textContent = query || 'City and state';
+  $('query').classList.toggle('empty', !query);
+  hitButtons.forEach((b, i) => {
+    const none = i === 0 && !list.length && query.trim().length > 2;
+    b.textContent = list[i] ? list[i].label : none ? 'No match' : '';
+    b.disabled = !list[i];
+    b.style.visibility = list[i] || none ? 'visible' : 'hidden';
+  });
+}
+async function type(c) {
+  query = c === null ? query.slice(0, -1) : (query + c).replace(/^ +| (?= )/g, '').slice(0, 24);
+  $('query').textContent = query || 'City and state';
+  $('query').classList.toggle('empty', !query);
+  const mine = ++asked;
+  let list = [];
+  try { list = await (await fetch('/search?q=' + encodeURIComponent(query))).json(); } catch {}
+  if (mine === asked) showHits(list);
+}
+async function goTo(p) {
+  asked++;
+  showSearch(false);
+  try { await fetch('/goto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }); } catch {}
+}
+addEventListener('keydown', (e) => {                // a real keyboard works too
+  if (!$('search').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') showSearch(false);
+  else if (e.key === 'Enter') { if (hits[0]) goTo(hits[0]); }
+  else if (e.key === 'Backspace') type(null);
+  else if (/^[a-z ,]$/i.test(e.key)) type(e.key.toUpperCase());
+  else return;
+  e.preventDefault();
+});
+
+showHits([]);
+layout();
+connect();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

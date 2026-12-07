@@ -1,0 +1,31 @@
+FLIGHT SIM RADAR
+Works with Microsoft Flight Simulator (2020 or 2024) and X-Plane 12.1.1 or newer, on the same PC.
+
+ON THE PC
+1. Unzip the folder somewhere permanent, such as Documents.
+2. Double-click "Flight Sim Radar".
+   - "Windows protected your PC": click More info, then Run anyway. (The program isn't signed.)
+   - "Allow public and private networks to access this app": tick Private networks, then Allow.
+3. The window shows an address such as http://192.168.1.50:8080. Leave the window open (minimized is fine).
+
+ON THE IPAD (same Wi-Fi as the PC, not guest Wi-Fi)
+4. Open Safari and type in that address.
+5. Tap Share, then Add to Home Screen. Open Radar from the new icon.
+6. Settings > Display & Brightness > Auto-Lock > Never. Turn rotation lock off.
+7. Slide the iPad into the console upside down. If the circle is off centre, tap MENU and nudge it into place. If the
+   picture is upside down, tap FLIP there. You shouldn't need to take the iPad out again.
+
+USING IT
+- Start a flight and the radar switches to it by itself. With no flight running it shows real planes.
+- MENU also dims the screen.
+- - and + change the distance shown. NORTH UP and HEAD UP turn the picture.
+- SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. In the
+  middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return.
+- Tap a plane for its details. Tap it again to let go.
+- A label reads: callsign, then altitude in hundreds of feet, an arrow if climbing or descending, and the aircraft type.
+
+OPTIONAL
+- Start with Windows: press Windows+R, type shell:startup, press Enter. Right-drag "Flight Sim Radar" into that
+  folder and choose Create shortcuts here.
+- Address keeps changing: use the .local address the program shows, or reserve the PC's address in the router.
+- Different port: edit config.json next to the program, then restart it.
