@@ -106,7 +106,7 @@ function main() {
     console.log('\n  FLIGHT SIM RADAR\n\n  On the iPad, open Safari and go to:\n');
     for (const a of ips) console.log(`      http://${a.address}:${config.port}`);
     console.log(`\n  If that address keeps changing, try this one instead:\n\n      http://${os.hostname().toLowerCase()}.local:${config.port}`);
-    console.log('\n  Leave this window open (minimized is fine). Waiting for a simulator...\n');
+    console.log('\n  RUNNING. Minimize this window while you fly. Close it to stop the radar.\n');
   });
 }
 

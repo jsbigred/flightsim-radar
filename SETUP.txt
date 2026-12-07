@@ -6,7 +6,7 @@ ON THE PC
 2. Double-click "Flight Sim Radar".
    - "Windows protected your PC": click More info, then Run anyway. (The program isn't signed.)
    - "Allow public and private networks to access this app": tick Private networks, then Allow.
-3. The window shows an address such as http://192.168.1.50:8080. Leave the window open (minimized is fine).
+3. The window shows an address such as http://192.168.1.50:8080. To stop the radar, close the window.
 
 ON THE IPAD (same Wi-Fi as the PC, not guest Wi-Fi)
 4. Open Safari and type in that address.
