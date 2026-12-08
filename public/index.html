@@ -28,7 +28,8 @@
   .panel button.set { background: var(--edge); color: #fff; }
   .panel .swatch { border-radius: 50%; border: 3px solid #000; }
   .panel .swatch.picked { box-shadow: 0 0 0 3px #fff; }
-  .page { position: absolute; inset: 0; display: none; }
+  .page { position: absolute; inset: 0; display: none; pointer-events: none; }   /* it lies over the tabs */
+  .page button { pointer-events: auto; }
   .page.on { display: block; }
   #off { position: fixed; inset: 0; background: #000; display: none; }
   body.off #off { display: block; }

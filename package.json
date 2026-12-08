@@ -1,6 +1,6 @@
 {
   "name": "flightsim-radar",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Old-school radar scope on an iPad, fed by a flight simulator on the PC",
   "main": "server.js",
