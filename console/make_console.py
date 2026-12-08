@@ -521,24 +521,33 @@ def check(w):
 # --- print file ---
 BED = (350, 320)
 FILAMENTS = [("tan", "#CDB98C"), ("black", "#1C1C1E"), ("yellow", "#F4C20D"), ("red", "#C12E1F"), ("white", "#F2F2EE"), ("clear PETG", "#FFFFFF80")]
-SMALL = [("handle", -18, 34), ("handle", -6, 34), ("handle", 6, 34), ("handle", 18, 34), ("dataplate", 0, -10), ("home_knob", 0, -41),
-         ("dimmer", -37, 47), ("dimmer", 37, 47), ("range", -37, 23), ("gate", 35, 24), ("small", -56, 27), ("small", 54, 27),
-         ("fuse", -56, 5), ("lamp", 56, 5), ("toggle", -42, -11), ("toggle", 42, -11), ("toggle", -58, -15), ("lens", 59, -15),
-         *[("video", s * x, y) for s in (-1, 1) for x, y in ((24, -33), (40, -34), (30, -50))]]
+# No plate needs more than two colours: plate -> what's on it, and where from the middle
+PLATES = {
+    "black and yellow": [("bezel", 0, 0), ("rose", 0, 0), ("range", -14, 0), ("gate", 14, 0)],
+    "black and white": [*[("handle", x, 22) for x in (-18, -6, 6, 18)], ("dataplate", 0, -24), ("home_knob", 0, -52), ("dimmer", -38, 38), ("dimmer", 38, 38),
+                        ("small", -38, 14), ("small", 38, 14), ("fuse", -24, -50)],
+    "black and red": [*[("toggle", x, 20) for x in (-20, 0, 20)], *[("video", x, y) for y in (0, -18) for x in (-18, 0, 18)], ("lamp", 0, -38)],
+    "clear PETG": [("lens", 0, 0)],
+}
 
 
 def plates(p):
-    """Three H2D plates: hood, base, everything else. -> [[(name, {colour: solid} in bed coordinates)]]"""
+    """H2D plates, the two big ones first: {plate name: [(part name, {colour: solid} in bed coordinates)]}"""
     def put(name, x, y):
         z = min(m.bounding_box()[2] for m in p[name].values())
         return name.replace("_", " "), {c: m.translate((x, y, -z)) for c, m in p[name].items()}
-    cx, cy = 130, 165
-    small = [put("bezel", cx, cy), put("rose", cx, cy)] + [put(n, cx + x, cy + y) for n, x, y in SMALL]
-    solid = [(n, union(q.values())) for n, q in small]
-    for i, (a, m) in enumerate(solid):
-        for b, o in solid[i + 1:]:
-            assert m.min_gap(o, 5) > 1.1, f"{a} and {b} too close on the plate"
-    return [[put("hood", 129, 1)], [put("base", 175, 148)], small]
+    out = {"hood": [put("hood", 129, 1)], "base": [put("base", 175, 148)]}
+    for plate, stuff in PLATES.items():
+        out[plate] = [put(n, 130 + x, 165 + y) for n, x, y in stuff]
+        assert len({c for _, q in out[plate] for c in q}) <= 2, f"{plate} needs more than two colours"
+        solid = [(n, union(q.values())) for n, q in out[plate]]
+        for i, (a, m) in enumerate(solid):
+            for b, o in solid[i + 1:]:
+                assert m.min_gap(o, 5) > 1.1, f"{a} and {b} too close on the plate"
+    made = [n for q in out.values() for n, _ in q]
+    need = {"handle": 4, "toggle": len(TOGGLES), **{k: sum(q[0] == k for q in KNOBS.values()) for k in KNOB_D}}
+    assert all(made.count(n.replace("_", " ")) == need.get(n, 1) for n in p), "wrong number of a part"
+    return out
 
 
 def write_project(pl, path):
@@ -553,9 +562,9 @@ def write_project(pl, path):
     ns = ('unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
           'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"')
     cols, oid, k, files, objs, items, conf, plate_conf = math.ceil(math.sqrt(len(pl))), 0, 0, {}, "", "", "", ""
-    for i, parts in enumerate(pl):
+    for i, (plate, parts) in enumerate(pl.items()):
         ox, oy = (i % cols) * BED[0] * 1.2, -(i // cols) * BED[1] * 1.2
-        plate_conf += "<plate>" + meta("plater_id", i + 1) + meta("plater_name", ("hood", "base", "small parts")[i]) + meta("locked", "false")
+        plate_conf += "<plate>" + meta("plater_id", i + 1) + meta("plater_name", plate) + meta("locked", "false")
         for name, part in parts:
             lo, hi = np.min([m.bounding_box()[:3] for m in part.values()], 0), np.max([m.bounding_box()[3:] for m in part.values()], 0)
             mid = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0])
@@ -600,4 +609,4 @@ if __name__ == "__main__":
             assert m.status().name == "NoError" and not m.is_empty(), f"bad mesh: {n} {col}"
         assert sum(q.volume() > 0.5 for q in union(part.values()).decompose()) == 1, f"{n} is in pieces"
     check(world(parts))
-    write_project(plates(parts), HERE / "radar-console.3mf")
+    write_project(plates(parts), HERE / "radar-console-3d-model.3mf")

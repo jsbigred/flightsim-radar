@@ -5,20 +5,23 @@ A radar display for a bare 9th-gen iPad (7th and 8th gen share the body), modell
 
 | File | What it is |
 |---|---|
-| [radar-console.3mf](radar-console.3mf) | The print file: a Bambu Studio project for the H2D, three plates |
+| [radar-console-3d-model.3mf](radar-console-3d-model.3mf) | The print file: a Bambu Studio project for the H2D, six plates |
 | [assembled-view.stl](assembled-view.stl) | Click it to spin the whole thing around in the browser. For looking only, not printing |
 | [make_console.py](make_console.py) | The model itself, with every size in it. Run it to check the fit and rewrite the print file |
 | h2d-settings.json | Printer settings that `make_console.py` puts in the print file |
 
 ## Print
 
-| Plate | What's on it | Time | Filament |
-|---|---|---|---|
-| 1 | Hood: face, sides and top | 6.9 h | 349 g |
-| 2 | Base: shelf, back and iPad stand | 9.4 h | 380 g |
-| 3 | Rings, knobs, switches, handles, lamp | 5.7 h | 102 g |
+| Plate | Colors | What's on it | Time | Filament |
+|---|---|---|---|---|
+| 1 | tan, a little black | Hood: face, sides and top | 6.9 h | 349 g |
+| 2 | tan | Base: shelf, back and iPad stand | 9.4 h | 380 g |
+| 3 | black and yellow | Bezel, compass rose, range and gate knobs | 1.8 h | 39 g |
+| 4 | black and white | Handles, nameplate, Home knob, dimmers, focus, intensity, fuse | 1.5 h | 29 g |
+| 5 | black and red | Switches, video buttons, lamp collar | 0.9 h | 10 g |
+| 6 | clear PETG | Lamp lens | 0.2 h | 1 g |
 
-![The three plates](../pictures/print-plates.png)
+![The six plates](../pictures/print-plates.png)
 
 Colors: tan, black, yellow, red, white, and clear PETG for the lamp. No supports. It takes about 730 g of tan, so one 1 kg roll is enough: the back, floor and iPad stand are mostly open to save filament. Times and weights are Bambu Studio's estimates.
 
