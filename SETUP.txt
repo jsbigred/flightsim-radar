@@ -12,7 +12,7 @@ ON THE IPAD (same Wi-Fi as the PC, not guest Wi-Fi)
 4. Open Safari and type in that address.
 5. Tap Share, then Add to Home Screen. Open Radar from the new icon.
 6. Settings > Display & Brightness > Auto-Lock > Never. Turn rotation lock off.
-7. Slide the iPad into the console upside down. If the circle is off centre, tap MENU and nudge it into place. If the
+7. Lift the hood off the console and stand the iPad in it upside down. Plug it in, then put the hood back. If the circle is off centre, tap MENU and nudge it into place. If the
    picture is upside down, tap FLIP there. You shouldn't need to take the iPad out again.
 
 USING IT
@@ -22,7 +22,9 @@ USING IT
 - SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. In the
   middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return.
 - Tap a plane for its details. Tap it again to let go.
-- A label reads: callsign, then altitude in hundreds of feet, an arrow if climbing or descending, and the aircraft type.
+- A label reads like a controller's: callsign, then altitude in hundreds of feet followed by ground speed in tens of
+  knots, which takes turns with the aircraft type. 024 18 is 2,400 feet and 180 knots.
+- The amber lamp: lit = the radar is working, blinking = waiting for planes, dark = no link to the PC.
 
 OPTIONAL
 - Start with Windows: press Windows+R, type shell:startup, press Enter. Right-drag "Flight Sim Radar" into that

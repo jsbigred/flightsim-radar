@@ -16,6 +16,10 @@
   body.flip #stage { transform: rotate(180deg); }
   #stage { position: absolute; inset: 0; font-family: var(--mono); }
   canvas { position: absolute; border-radius: 50%; }
+  #lamp { position: absolute; width: 68px; height: 68px; border-radius: 50%; background: radial-gradient(#fff2c4, #ffb400 60%); opacity: .12; }
+  #lamp.on { opacity: 1; }
+  #lamp.wait { opacity: 1; animation: blink 1.6s steps(2, jump-none) infinite; }
+  @keyframes blink { to { opacity: .12; } }
   button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: rgba(0, 24, 10, .82); border: 1.5px solid #1f7a44; border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
   .pill { width: 96px; height: 44px; font-size: 14px; }
   button:active { background: #1f7a44; color: #fff; }
@@ -34,6 +38,7 @@
 <body>
 <div id="stage">
   <canvas id="c" aria-label="Radar scope"></canvas>
+  <div id="lamp" aria-hidden="true"></div>
   <button id="less" aria-label="Show a smaller area" style="width:60px">&minus;</button>
   <div id="range"></div>
   <button id="more" aria-label="Show a larger area" style="width:60px">+</button>
@@ -48,8 +53,9 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), g = canvas.getContext('2d');
-const RANGES = [2, 5, 10, 20, 40, 80];             // nautical miles
-const SWEEP = 5000;                                // ms per turn
+const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10 };   // nautical miles shown, as on the case's RANGE SELECT knob: miles between rings
+const RANGES = Object.keys(MARKS).map(Number);
+const SWEEP = 4800;                                // ms per turn: airport radars turn at 12.5 rpm
 const GREEN = '77,255,136', rgba = (a) => `rgba(${GREEN},${a})`;
 const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 
@@ -71,6 +77,8 @@ function layout() {
   canvas.style.cssText = `width:${W}px;height:${W}px;left:${cx - R}px;top:${cy - R}px`;
   g.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
   const put = (el, x, y) => { el.style.left = cx + x + 'px'; el.style.top = cy + y + 'px'; };
+  const k = Math.min(1, (Math.min(w, h) / 2 - 2) / 395);
+  put($('lamp'), -366 * k - 34, 428 * k - 34);      // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
   put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
   put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);
   for (const id of ['search', 'menu']) $(id).style.cssText = `left:${cx - 395}px;top:${cy - 395}px;transform:scale(${R / 395})`;
@@ -118,7 +126,8 @@ async function loadMap() {
 
 // --- geometry: miles from us, turned to the display, then pixels ---
 const dLon = (a, b) => mod(a - b + 180, 360) - 180;
-const turn = () => (saved.headUp && own && !own.fixed ? own.hdg : 0);
+// the case's compass rose is magnetic, like a real one's; real planes are shown to true north
+const turn = () => (!own ? 0 : saved.headUp && !own.fixed ? own.hdg : own.var || 0);
 let P = 1, cosT = 1, sinT = 0, cosLat = 1;
 function xy(lat, lon) {
   const e = dLon(lon, own.lon) * 60 * cosLat, n = (lat - own.lat) * 60, k = P / saved.range;
@@ -169,14 +178,10 @@ function drawMap() {
 
 function drawScale() {
   g.lineWidth = 1; g.strokeStyle = rgba(.22);
-  for (let i = 1; i <= 4; i++) { circle(P * i / 4); g.stroke(); }
-  g.beginPath(); g.moveTo(-P, 0); g.lineTo(P, 0); g.moveTo(0, -P); g.lineTo(0, P); g.stroke();
-  for (const i of [1, 2, 3]) text(saved.range * i / 4 + '', P * i / 4 * .707 + 8, -P * i / 4 * .707 - 6, 11, .5);
-  g.strokeStyle = rgba(.7); g.lineWidth = 1.5; circle(P); g.stroke();
-  for (let d = 0; d < 360; d += 5) {
-    const a = rad(d - turn()), s = Math.sin(a), c = -Math.cos(a), len = d % 10 ? 4 : 8;
-    g.beginPath(); g.moveTo(s * P, c * P); g.lineTo(s * (P + len), c * (P + len)); g.stroke();
-    if (d % 30 === 0) text({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d] || String(d / 10).padStart(2, '0'), s * (P + 18), c * (P + 18), d % 90 ? 13 : 16, d % 90 ? .8 : 1, 600);
+  for (let m = MARKS[saved.range]; m < saved.range; m += MARKS[saved.range]) {
+    const r = P * m / saved.range;
+    circle(r); g.stroke();
+    text(m + '', r * .707 + 8, -r * .707 - 6, 11, .5);
   }
 }
 
@@ -197,6 +202,11 @@ function drawOwn() {
   g.stroke(); g.restore();
 }
 
+// a target is a slash across the beam, as a beacon reply paints it
+function slash(x, y, half, width, style) {
+  const r = Math.max(12, Math.hypot(x, y)), a = Math.atan2(y, x), w = half / r;
+  g.strokeStyle = style; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, r, a - w, a + w); g.stroke();
+}
 const arrow = (p) => (p.vs > 300 ? '↑' : p.vs < -300 ? '↓' : ' ');
 function drawPlanes(t) {
   const list = [];
@@ -209,24 +219,27 @@ function drawPlanes(t) {
   list.sort((a, b) => (b.id === selected) - (a.id === selected) || a.r - b.r);
   const taken = list.map(({ x, y }) => [x - 6, y - 6, 12, 12]);
   // keep labels off the buttons, the top readout and the status line
-  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-165, -P + 8, 330, selected !== null && planes.has(selected) ? 78 : 50]);
+  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-165, 40 - R, 330, selected !== null && planes.has(selected) ? 78 : 50]);
   let labels = 0;
   for (const q of list) {
     const { k, x, y, a } = q, p = k.shown, sel = q.id === selected;
-    k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) { g.fillStyle = rgba(a * .12 * (i + 1)); g.beginPath(); g.arc(tx, ty, 2, 0, 7); g.fill(); } });
+    k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, rgba(a * .1 * (i + 1))); });
     const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / saved.range);   // line = where it will be in a minute
     g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke();
-    g.fillStyle = sel ? '#fff' : rgba(a); g.beginPath(); g.arc(x, y, sel ? 5.5 : 4.5, 0, 7); g.fill();
+    slash(x, y, 8, 5, sel ? '#fff' : rgba(a));
     if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x - 11, y - 11, 22, 22); }
     if (labels >= 30 && !sel) continue;
-    const l1 = p.call || p.type || '?', l2 = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + arrow(p) + p.type;
+    const l1 = p.call || p.type || '?', alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
+    const l2 = p.type && t % 5000 > 3000 ? alt + p.type : speed;             // speed and type take turns, as on a controller's scope
     g.font = mono(13, 600);
-    const tw = Math.max(g.measureText(l1).width, g.measureText(l2).width), th = 30;
+    const tw = Math.max(...[l1, speed, alt + p.type].map((s) => g.measureText(s).width)), th = 30;
     const spot = [[14, -th - 4], [14, 6], [-14 - tw, -th - 4], [-14 - tw, 6], [-tw / 2, -th - 14], [-tw / 2, 14]].map(([ox, oy]) => [x + ox, y + oy, tw, th])
       .find((b) => [[b[0], b[1]], [b[0] + tw, b[1]], [b[0], b[1] + th], [b[0] + tw, b[1] + th]].every(([cx, cy]) => Math.hypot(cx, cy) < P - 2)
         && !taken.some((o) => b[0] < o[0] + o[2] + 6 && b[0] + b[2] + 6 > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]));
     if (!spot) continue;                            // no clear space: the blip still shows
     taken.push(spot); labels++;
+    const lx = Math.max(spot[0], Math.min(x, spot[0] + tw)), ly = spot[1] + th / 2 > y ? spot[1] : spot[1] + th, ld = Math.hypot(lx - x, ly - y);
+    if (ld > 9) { g.strokeStyle = rgba(a * .7); g.lineWidth = 1; g.beginPath(); g.moveTo(x + (lx - x) * 8 / ld, y + (ly - y) * 8 / ld); g.lineTo(lx, ly); g.stroke(); }
     g.fillStyle = 'rgba(3,18,9,.7)'; g.fillRect(spot[0] - 2, spot[1], tw + 4, th);
     text(l1, spot[0], spot[1] + 8, 13, sel ? 1 : a, 600, 'left');
     text(l2, spot[0], spot[1] + 23, 13, sel ? 1 : a * .85, 400, 'left');
@@ -234,6 +247,7 @@ function drawPlanes(t) {
 }
 
 function drawReadout() {
+  const P = R - 32;                                 // clear of the edge
   const k = selected !== null && planes.get(selected);
   if (k && k.shown) {
     const p = k.now;
@@ -241,26 +255,27 @@ function drawReadout() {
     text([p.call, p.type].filter(Boolean).join('  '), 0, -P + 24, 18, 1, 600);
     text(`${p.alt.toLocaleString('en-US')} ft${arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
     text(`${miles(p).toFixed(1)} NM away`, 0, -P + 67, 15);
-  } else { g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-110, -P + 14, 220, place ? 38 : 20); text(source, 0, -P + 24, 13, .7, 600); if (place) text(place.length > 24 ? place.slice(0, 23) + '\u2026' : place, 0, -P + 42, 15, 1, 600); }
+  } else { g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-110, -P + 14, 220, place ? 38 : 20); text(saved.headUp && !own.fixed ? `${source}  HDG ${String(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1).padStart(3, '0')}` : source, 0, -P + 24, 13, .7, 600); if (place) text(place.length > 24 ? place.slice(0, 23) + '\u2026' : place, 0, -P + 42, 15, 1, 600); }
 }
 
 let lastDeg = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  P = R - 32;
+  P = R;                                            // the case carries the compass rose
   g.clearRect(-R, -R, W, W);
   const bg = g.createRadialGradient(0, 0, 0, 0, 0, R);
   bg.addColorStop(0, '#05200f'); bg.addColorStop(1, '#020b05');
   g.fillStyle = bg; circle(R); g.fill();
   const deg = mod(t / SWEEP * 360, 360);
-  const linked = heard && t - heard < 5000;
+  const linked = heard && t - heard < 5000, lamp = linked ? own ? 'on' : 'wait' : '';
+  if ($('lamp').className !== lamp) $('lamp').className = lamp;
   if (own && linked) {
     cosLat = Math.cos(rad(own.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
     for (const [id, k] of planes) {
       if (t - k.at > 12000) { planes.delete(id); if (id === selected) selected = null; continue; }
       const b = bearing(...xy(k.now.lat, k.now.lon));
       if (mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
-        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); if (k.trail.length > 4) k.trail.shift(); }
+        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); if (k.trail.length > 5) k.trail.shift(); }
         k.shown = k.now; k.shownAt = t;
       }
     }

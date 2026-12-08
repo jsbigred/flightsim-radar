@@ -7,7 +7,7 @@ const F64 = simconnect.SimConnectDataType.FLOAT64;
 const FIELDS = [   // order matters: values arrive in this order
   ['lat', 'PLANE LATITUDE', 'degrees'], ['lon', 'PLANE LONGITUDE', 'degrees'], ['alt', 'PLANE ALTITUDE', 'feet'],
   ['hdg', 'PLANE HEADING DEGREES TRUE', 'degrees'], ['gs', 'GROUND VELOCITY', 'knots'],
-  ['vs', 'VERTICAL SPEED', 'feet per minute'], ['ground', 'SIM ON GROUND', 'bool'],
+  ['vs', 'VERTICAL SPEED', 'feet per minute'], ['ground', 'SIM ON GROUND', 'bool'], ['mag', 'PLANE HEADING DEGREES MAGNETIC', 'degrees'],
 ];
 const TEXTS = [['tail', 'ATC ID', 'STRING32'], ['airline', 'ATC AIRLINE', 'STRING64'],
   ['flight', 'ATC FLIGHT NUMBER', 'STRING8'], ['type', 'ATC MODEL', 'STRING64']];
@@ -44,6 +44,7 @@ function msfs({ remote, retry = 5000, log = console.log } = {}) {
       for (const [key, , type] of TEXTS) p[key] = clean(data[type.replace('STRING', 'readString')]());
       p.call = p.flight ? (p.airline + p.flight).replace(/\s/g, '').toUpperCase() : p.tail;
       p.type = cleanType(p.type);
+      p.var = p.hdg - p.mag;
       if (requestID === REQ_USER) own = p; else seen.set(objectID, p);
     });
     handle.on('exception', (e) => log('Flight Simulator refused a request, code', e.exception));
@@ -68,7 +69,7 @@ function msfs({ remote, retry = 5000, log = console.log } = {}) {
 
 function xplane({ url = 'http://localhost:8086', retry = 5000, log = console.log } = {}) {   // X-Plane 12.1.1 or newer
   const POS = 'sim/flightmodel/position/', TGT = 'sim/cockpit2/tcas/targets/', TP = TGT + 'position/';
-  const REFS = { lat: POS + 'latitude', lon: POS + 'longitude', ele: POS + 'elevation', psi: POS + 'true_psi', spd: POS + 'groundspeed',
+  const REFS = { lat: POS + 'latitude', lon: POS + 'longitude', ele: POS + 'elevation', psi: POS + 'true_psi', mag: POS + 'mag_psi', spd: POS + 'groundspeed',
     tLat: TP + 'lat', tLon: TP + 'lon', tEle: TP + 'ele', tPsi: TP + 'psi', tSpd: TP + 'V_msc', tVs: TP + 'vertical_speed',
     tGnd: TP + 'weight_on_wheels', tId: TGT + 'flight_id', tType: TGT + 'icao_type' };
   let ids = null, latest = null;
@@ -89,7 +90,7 @@ function xplane({ url = 'http://localhost:8086', retry = 5000, log = console.log
       }
       const v = Object.fromEntries(await Promise.all(Object.entries(ids).map(async ([k, id]) => [k, await api(`/${id}/value`)])));
       const text = (b64, i) => clean(Buffer.from(b64, 'base64').subarray(i * 8, i * 8 + 8).toString('latin1'));
-      const own = { id: 0, lat: v.lat, lon: v.lon, alt: v.ele * FT, hdg: v.psi, gs: v.spd * KT, at: Date.now() };
+      const own = { id: 0, lat: v.lat, lon: v.lon, alt: v.ele * FT, hdg: v.psi, var: v.psi - v.mag, gs: v.spd * KT, at: Date.now() };
       const planes = v.tLat.map((lat, i) => ({ id: i, lat, lon: v.tLon[i], alt: v.tEle[i] * FT, hdg: v.tPsi[i], gs: v.tSpd[i] * KT,
         vs: v.tVs[i], ground: v.tGnd[i], call: text(v.tId, i), type: text(v.tType, i) }))
         .filter((p, i) => i > 0 && !inMenu(p) && !p.ground);   // 0 is the user; empty slots sit at 0,0

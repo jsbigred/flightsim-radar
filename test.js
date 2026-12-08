@@ -43,18 +43,19 @@ function fakeMsfs(state) {
 }
 
 test('Microsoft Flight Simulator: own plane, traffic, ground and menu filtering, reconnect', async () => {
-  const state = { own: [40.5, -73.5, 5000, 90, 120, 0, 0], traffic: [
-    [1, [40.5, -73.5, 5000, 90, 120, 0, 0], 'N1TEST', '', '', 'C172'],              // the user again: must not show twice
-    [7, [40.6, -73.6, 9000, 180, 250, -1200, 0], 'N900DL', 'Delta', '1173', 'TT:ATCCOM.AC_MODEL_A320.0.text'],
-    [8, [40.61, -73.61, 13, 0, 0, 0, 1], 'N2GND', '', '', 'B738'] ] };                // parked
+  const state = { own: [40.5, -73.5, 5000, 90, 120, 0, 0, 103], traffic: [
+    [1, [40.5, -73.5, 5000, 90, 120, 0, 0, 103], 'N1TEST', '', '', 'C172'],              // the user again: must not show twice
+    [7, [40.6, -73.6, 9000, 180, 250, -1200, 0, 193], 'N900DL', 'Delta', '1173', 'TT:ATCCOM.AC_MODEL_A320.0.text'],
+    [8, [40.61, -73.61, 13, 0, 0, 0, 1, 13], 'N2GND', '', '', 'B738'] ] };                // parked
   const srv = fakeMsfs(state), port = await listen(srv);
   const src = sources.msfs({ remote: { host: '127.0.0.1', port }, retry: 200, log: quiet });
   const d = await until(() => src.get()?.planes.length && src.get());
   assert.equal(d.own.lat, 40.5);
+  assert.equal(d.own.var, -13);                                                       // 13 degrees west
   assert.deepEqual(d.planes.map((p) => [p.id, p.call, p.type, p.alt, p.hdg, p.gs, p.vs]), [[7, 'DELTA1173', 'A320', 9000, 180, 250, -1200]]);
-  state.own = [0.0004, 0.014, 0, 0, 0, 0, 1];
+  state.own = [0.0004, 0.014, 0, 0, 0, 0, 1, 0];
   await until(() => src.get() === null);                                              // main menu
-  state.own = [41, -73, 5000, 90, 120, 0, 0];
+  state.own = [41, -73, 5000, 90, 120, 0, 0, 103];
   state.sock.destroy();                                                               // sim restarts
   await until(() => src.get()?.own.lat === 41);
   state.sock.destroy(); srv.close();
@@ -64,7 +65,7 @@ test('X-Plane: own plane, traffic, and recovery when ids change', async () => {
   const arr = (...v) => [...v, ...Array(64 - v.length).fill(0)];
   const bytes = (...v) => Buffer.concat([...v.map((s) => str(s, 8)), Buffer.alloc(512 - v.length * 8)]).toString('base64');
   const P = 'sim/flightmodel/position/', T = 'sim/cockpit2/tcas/targets/';
-  const vals = { [P + 'latitude']: 47.4, [P + 'longitude']: -122.3, [P + 'elevation']: 1000, [P + 'true_psi']: 45, [P + 'groundspeed']: 100,
+  const vals = { [P + 'latitude']: 47.4, [P + 'longitude']: -122.3, [P + 'elevation']: 1000, [P + 'true_psi']: 45, [P + 'mag_psi']: 30, [P + 'groundspeed']: 100,
     [T + 'position/lat']: arr(47.4, 47.5, 47.6), [T + 'position/lon']: arr(-122.3, -122.4, -122.5), [T + 'position/ele']: arr(1000, 2000, 100),
     [T + 'position/psi']: arr(45, 270, 0), [T + 'position/V_msc']: arr(100, 200, 0), [T + 'position/vertical_speed']: arr(0, 500, 0),
     [T + 'position/weight_on_wheels']: arr(0, 0, 1), [T + 'flight_id']: bytes('ME', 'ASA12', 'GND'), [T + 'icao_type']: bytes('C172', 'B738', 'A320') };
@@ -80,6 +81,7 @@ test('X-Plane: own plane, traffic, and recovery when ids change', async () => {
   const src = sources.xplane({ url: 'http://127.0.0.1:' + await listen(srv), retry: 100, log: quiet });
   const d = await until(() => src.get());
   assert.equal(Math.round(d.own.alt), 3281);
+  assert.equal(d.own.var, 15);
   assert.deepEqual(d.planes.map((p) => [p.call, p.type, Math.round(p.alt), p.hdg, Math.round(p.gs), p.vs]), [['ASA12', 'B738', 6562, 270, 389, 500]]);
   base = 900; vals[P + 'latitude'] = 48;                                             // new X-Plane session, new ids
   await until(() => src.get()?.own.lat === 48);
