@@ -1,6 +1,6 @@
 {
   "name": "flightsim-radar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Old-school radar scope on an iPad, fed by a flight simulator on the PC",
   "main": "server.js",
@@ -22,7 +22,9 @@
     "all-the-cities": "^3.1.0",
     "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6",
+    "resedit": "^3.1.1",
     "topojson-client": "^3.1.0",
+    "us-atlas": "^3.0.1",
     "world-atlas": "^2.0.2"
   }
 }

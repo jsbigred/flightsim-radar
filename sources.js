@@ -1,5 +1,5 @@
 // Where the planes come from. Each source has get() -> {own, planes} or null when it has nothing fresh.
-// Plane: {id, call, type, lat, lon, alt (ft), hdg (deg true), gs (kt), vs (ft/min)}; planes on the ground are left out.
+// Plane: {id, call, type, lat, lon, alt (ft), hdg (deg true), gs (kt), vs (ft/min), em (emergency code)}; planes on the ground are left out.
 const simconnect = require('node-simconnect');
 
 const STALE = 5000;
@@ -112,9 +112,19 @@ function coast(p, dt) {
   return { ...p, lat: p.lat + (nm * Math.cos(a)) / 60, lon: p.lon + (nm * Math.sin(a)) / 60 / Math.cos((p.lat * Math.PI) / 180) };
 }
 
-const parseLive = (json) => (json.ac || [])
+const EMERGENCY = { 7500: 'HJ', 7600: 'RF', 7700: 'EM' };   // hijack, radio failure, emergency, as controllers see them
+const num = (x) => (Number.isFinite(x) ? x : 0), short = (s) => clean(typeof s === 'string' ? s.replace(/\p{C}/gu, '') : '').slice(0, 8);
+const parseLive = (json) => (Array.isArray(json?.ac) ? json.ac.slice(0, 1500) : [])
+  .filter((a) => a && typeof a.hex === 'string')
   .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro))   // alt_baro is "ground" when parked
-  .map((a) => ({ id: a.hex, call: clean(a.flight) || a.r || a.hex, type: a.t || '', lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: a.track || 0, gs: a.gs || 0, vs: a.baro_rate || 0 }));
+  .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: num(a.track), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk] }));
+
+// Reads an answer from the internet, but never more than 5 MB of it.
+async function smallJson(r) {
+  const parts = []; let size = 0;
+  for await (const p of r.body) { if ((size += p.length) > 5e6) throw new Error('the feed sent too much'); parts.push(p); }
+  return JSON.parse(Buffer.concat(parts));
+}
 
 // Real aircraft from adsb.lol (open data, ODbL). wanted() keeps it quiet unless someone is watching with no sim running.
 function live({ place, wanted, log = console.log }) {   // place: {lat, lon, name}
@@ -125,10 +135,10 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
     nextAt = Date.now() + EVERY;
     const asked = place;
     try {
-      const r = await fetch(`https://api.adsb.lol/v2/point/${asked.lat}/${asked.lon}/90`, { signal: AbortSignal.timeout(10000) });
+      const r = await fetch(`https://api.adsb.lol/v2/point/${asked.lat}/${asked.lon}/90`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
       if (r.status === 429) limited = Date.now() + 1000 * Math.max(60, Number(r.headers.get('retry-after')) || 0);
       if (!r.ok) throw new Error('the feed answered ' + r.status);
-      const planes = parseLive(await r.json());
+      const planes = parseLive(await smallJson(r));
       if (asked !== place) return;   // someone searched for another place meanwhile
       latest = { planes, at: Date.now() };
       failed = false;
@@ -137,7 +147,7 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
       failed = true;
     }
   }, 1000);
-  return { name: 'REAL PLANES', goTo(p) { place = p; latest = null; nextAt = 0; }, get() {
+  return { name: 'REAL PLANES', goTo(p) { place = p; latest = null; nextAt = Math.min(nextAt, Date.now() + 2000); }, get() {
     const age = latest ? Date.now() - latest.at : 0;
     const old = age > 90000;
     if (failed && (!latest || old)) return null;

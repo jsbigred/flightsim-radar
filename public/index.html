@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="icon" href="/icon.png">
 <style>
-  :root { --green: #4dff88; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  :root { --green: #4dff88; --edge: #1f7a44; --soft: #3fbf74; --hint: #2f8f58; --panel: #03140a; --glass: rgba(0,24,10,.82); --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; position: fixed; inset: 0; }
   body.flip #stage { transform: rotate(180deg); }
@@ -20,18 +20,29 @@
   #lamp.on { opacity: 1; }
   #lamp.wait { opacity: 1; animation: blink 1.6s steps(2, jump-none) infinite; }
   @keyframes blink { to { opacity: .12; } }
-  button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: rgba(0, 24, 10, .82); border: 1.5px solid #1f7a44; border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
+  button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: var(--glass); border: 1.5px solid var(--edge); border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
   .pill { width: 96px; height: 44px; font-size: 14px; }
-  button:active { background: #1f7a44; color: #fff; }
+  button:active { background: var(--edge); color: #fff; }
+  #power { width: 42px; height: 42px; border-radius: 50%; }
+  #power svg { width: 22px; height: 22px; display: block; margin: auto; }
+  .panel button.set { background: var(--edge); color: #fff; }
+  .panel .swatch { border-radius: 50%; border: 3px solid #000; }
+  .panel .swatch.picked { box-shadow: 0 0 0 3px #fff; }
+  .page { position: absolute; inset: 0; display: none; }
+  .page.on { display: block; }
+  #off { position: fixed; inset: 0; background: #000; display: none; }
+  body.off #off { display: block; }
+  body.going button, body.going #range, body.going #lamp { visibility: hidden; }
   button:disabled { opacity: .35; }
-  #range { position: absolute; transform: translate(-50%, -50%); color: var(--green); font: 600 20px var(--mono); width: 96px; text-align: center; background: rgba(0, 24, 10, .82); border-radius: 8px; padding: 4px 0; }
-  .panel { position: absolute; width: 790px; height: 790px; border-radius: 50%; background: #03140a; border: 2px solid #1f7a44; display: none; color: var(--green); }
+  #range { position: absolute; transform: translate(-50%, -50%); color: var(--green); font: 600 20px var(--mono); width: 96px; text-align: center; background: var(--glass); border-radius: 8px; padding: 4px 0; }
+  .panel { position: absolute; width: 790px; height: 790px; border-radius: 50%; background: var(--panel); border: 2px solid var(--edge); display: none; color: var(--green); }
   .panel.on { display: block; }
-  .panel p { position: absolute; margin: 0; width: 460px; left: 395px; transform: translate(-50%, -50%); text-align: center; font: 600 15px var(--mono); color: #3fbf74; }
+  .panel p { position: absolute; margin: 0; width: 460px; left: 395px; transform: translate(-50%, -50%); text-align: center; font: 600 15px var(--mono); color: var(--soft); }
   #dim { position: absolute; inset: 0; background: #000; pointer-events: none; }
   .panel button { height: 54px; border-radius: 10px; }
-  #query { position: absolute; left: 395px; top: 108px; width: 420px; height: 46px; transform: translate(-50%, -50%); border-bottom: 2px solid #1f7a44; font: 600 24px/46px var(--mono); text-align: center; white-space: nowrap; overflow: hidden; }
-  #query.empty { color: #2f8f58; font-weight: 400; font-size: 18px; }
+  #query { position: absolute; left: 395px; top: 108px; width: 420px; height: 46px; transform: translate(-50%, -50%); border-bottom: 2px solid var(--edge); font: 600 24px/46px var(--mono); text-align: center; white-space: nowrap; overflow: hidden; }
+  #less, #more { width: 60px; }
+  #query.empty { color: var(--hint); font-weight: 400; font-size: 18px; }
   .panel .hit { width: 480px; height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 12px; }
 </style>
 </head>
@@ -39,16 +50,18 @@
 <div id="stage">
   <canvas id="c" aria-label="Radar scope"></canvas>
   <div id="lamp" aria-hidden="true"></div>
-  <button id="less" aria-label="Show a smaller area" style="width:60px">&minus;</button>
+  <button id="less" aria-label="Show a smaller area">&minus;</button>
   <div id="range"></div>
-  <button id="more" aria-label="Show a larger area" style="width:60px">+</button>
+  <button id="more" aria-label="Show a larger area">+</button>
   <button id="mode" class="pill"></button>
   <button id="find" class="pill">SEARCH</button>
   <button id="menuOpen" class="pill">MENU</button>
+  <button id="power" aria-label="Turn the scope off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
   <div id="menu" class="panel" role="dialog" aria-label="Menu"></div>
   <div id="search" class="panel" role="dialog" aria-label="Search for a place"><div id="query" aria-live="polite"></div></div>
 </div>
 <div id="dim"></div>
+<div id="off" role="button" aria-label="Turn the scope on"></div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -56,15 +69,26 @@ const canvas = $('c'), g = canvas.getContext('2d');
 const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10 };   // nautical miles shown, as on the case's RANGE SELECT knob: miles between rings
 const RANGES = Object.keys(MARKS).map(Number);
 const SWEEP = 4800;                                // ms per turn: airport radars turn at 12.5 rpm
-const GREEN = '77,255,136', rgba = (a) => `rgba(${GREEN},${a})`;
+// name: hue, saturation, lightness
+const COLORS = { GREEN: [140, 100, 65], YELLOW: [56, 100, 62], AMBER: [38, 100, 64], RED: [6, 100, 64], BLUE: [205, 100, 68], PURPLE: [280, 100, 76], WHITE: [200, 20, 90] };
+const color = {};
+function paint(name) {
+  const [h, s, l] = COLORS[name], hsl = (k, light, hue = h) => `hsl(${hue},${s * k}%,${light}%)`, css = document.documentElement.style;
+  Object.assign(color, { ink: `${h},${s}%,${l}%`, map: `${h + 20},${s * .5}%,45%`, glow: hsl(.7, 7), edge: hsl(.7, 2.5), back: `${h},${s}%,5%`, alarm: name === 'RED' ? '#fff' : '#ff5a46' });
+  for (const [k, v] of Object.entries({ green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)` })) css.setProperty('--' + k, v);
+}
+const rgba = (a) => `hsla(${color.ink},${a})`;
 const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 
 // --- settings, kept on each iPad ---
-const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false };
+const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false,
+  tower: false, color: 'GREEN', rings: true, sweep: true, coast: true, states: true, airports: true, runways: true,
+  labels: true, trails: true, course: true, close: false, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
 let saved = { ...DEFAULTS };
 try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
+if (!Object.hasOwn(COLORS, saved.color)) saved.color = DEFAULTS.color;
 if (!RANGES.includes(saved.range)) saved.range = DEFAULTS.range;
-const save = () => { try { localStorage.radar = JSON.stringify(saved); } catch {} layout(); };
+const save = () => { try { localStorage.radar = JSON.stringify(saved); } catch {} layout(); refresh.forEach((f) => f()); };
 
 // --- layout: the case shows a circle of 76 mm radius; a 10.2" iPad has 132 points per inch, so 395 points ---
 let R = 100, W = 0;
@@ -80,12 +104,15 @@ function layout() {
   const k = Math.min(1, (Math.min(w, h) / 2 - 2) / 395);
   put($('lamp'), -366 * k - 34, 428 * k - 34);      // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
   put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
+  put($('power'), 0, R * .915);
   put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);
   for (const id of ['search', 'menu']) $(id).style.cssText = `left:${cx - 395}px;top:${cy - 395}px;transform:scale(${R / 395})`;
   $('range').textContent = saved.range + ' NM';
   $('less').disabled = saved.range === RANGES[0];
   $('more').disabled = saved.range === RANGES[RANGES.length - 1];
-  $('mode').textContent = saved.headUp ? 'HEAD UP' : 'NORTH UP';
+  $('mode').textContent = saved.headUp && !saved.tower ? 'HEAD UP' : 'NORTH UP';
+  $('mode').disabled = saved.tower;                // an airport has no heading
+  paint(saved.color);
   $('dim').style.opacity = saved.dim;
   document.body.classList.toggle('flip', saved.flip);
 }
@@ -99,11 +126,12 @@ $('mode').onclick = () => { saved.headUp = !saved.headUp; repaint(); save(); };
 let own = null, source = null, place = '', flying = false, heard = 0, selected = null;
 const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
 let es;
+let off = false;
 function connect() { if (es) es.close(); es = new EventSource('/events'); es.onmessage = report; }
 function report(e) {
   const d = JSON.parse(e.data), t = performance.now();
   heard = t;
-  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = null; }
+  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = null; }
   source = d.source; place = d.place || ''; flying = d.flying; own = d.own;
   $('back').style.visibility = flying ? 'visible' : 'hidden';
   for (const p of d.planes) {
@@ -113,37 +141,49 @@ function report(e) {
   if (own) loadMap();
 }
 // Safari can leave a dead stream after the iPad sleeps. Never reload the page: with the PC off that strands it on an error.
-setInterval(() => { if (performance.now() - heard > 8000) connect(); }, 5000);
+setInterval(() => { if (!off && performance.now() - heard > 8000) connect(); }, 5000);
 
-let map = { coast: [], airports: [] }, mapAt = null, mapBusy = false;
+let map = { coast: [], borders: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
 async function loadMap() {
   if (mapBusy || (mapAt && Math.hypot(own.lat - mapAt.lat, dLon(own.lon, mapAt.lon) * Math.cos(rad(own.lat))) < .5)) return;
   mapBusy = true;
   const at = { lat: own.lat, lon: own.lon };
-  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapAt = at; } } catch {}
+  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; } } catch {}
   mapBusy = false;
 }
 
-// --- geometry: miles from us, turned to the display, then pixels ---
+// --- the main airport here, as an approach radar's would be: the nearest big one, or else the nearest there is ---
+let hub = null, hubAt = 0;
+const apart = (a, b) => Math.hypot(dLon(a.lon, b.lon) * 60 * Math.cos(rad(a.lat)), (a.lat - b.lat) * 60);   // nautical miles
+function findHub(t) {
+  if (t < hubAt) return;
+  hubAt = t + 3000;
+  if (hub && apart(own, hub) < 60) return;          // keep it until we've left
+  const near = map.airports.map(([name, lat, lon, big]) => ({ name, lat, lon, big })).filter((a) => a.name).map((a) => ({ ...a, d: apart(own, a) })).sort((a, b) => a.d - b.d);
+  hub = near.find((a) => a.big === 2 && a.d < 30) || near.find((a) => a.big && a.d < 40) || near[0] || null;
+}
+
+// --- geometry: miles from the middle, turned to the display, then pixels ---
 const dLon = (a, b) => mod(a - b + 180, 360) - 180;
 // the case's compass rose is magnetic, like a real one's; real planes are shown to true north
-const turn = () => (!own ? 0 : saved.headUp && !own.fixed ? own.hdg : own.var || 0);
+const turn = () => (!own ? 0 : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
+let mid = null;                                    // what's in the middle: us, or the airport
 let P = 1, cosT = 1, sinT = 0, cosLat = 1;
 function xy(lat, lon) {
-  const e = dLon(lon, own.lon) * 60 * cosLat, n = (lat - own.lat) * 60, k = P / saved.range;
+  const e = dLon(lon, mid.lon) * 60 * cosLat, n = (lat - mid.lat) * 60, k = P / saved.range;
   return [(e * cosT - n * sinT) * k, -(e * sinT + n * cosT) * k];
 }
 const bearing = (x, y) => mod(Math.atan2(x, -y) * 180 / Math.PI, 360);     // on the display, 0 = up
-const miles = (p) => Math.hypot(dLon(p.lon, own.lon) * 60 * cosLat, (p.lat - own.lat) * 60);
+const passes = (p) => !saved.alt || !!p.em || (p.alt >= saved.low * 1000 && p.alt <= saved.high * 1000);
 
 function repaint() { const t = performance.now(); for (const k of planes.values()) { if (k.shown) { k.shown = k.now; k.shownAt = t; } } }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!own) return;
+  if (!own || !mid) return;
   const r = canvas.getBoundingClientRect(), s = saved.flip ? -1 : 1;
   const x = s * (e.clientX - r.left - r.width / 2), y = s * (e.clientY - r.top - r.height / 2);
   let best = null, near = 34;
-  for (const [id, k] of planes) if (k.shown) {
+  for (const [id, k] of planes) if (k.shown && passes(k.shown)) {
     const [px, py] = xy(k.shown.lat, k.shown.lon), d = Math.hypot(px - x, py - y);
     if (d < near && Math.hypot(px, py) < P) { near = d; best = id; }
   }
@@ -155,20 +195,42 @@ const mono = (size, weight = 400) => `${weight} ${size}px ui-monospace, "SF Mono
 function text(s, x, y, size, a = 1, weight = 400, align = 'center') { g.font = mono(size, weight); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = rgba(a); g.fillText(s, x, y); }
 function circle(r) { g.beginPath(); g.arc(0, 0, r, 0, 7); }
 
+function cuts([ax, ay], [bx, by], r) {               // does the line from a to b come within r of the middle?
+  const dx = bx - ax, dy = by - ay, k = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(ax + k * dx, ay + k * dy) < r;
+}
+
 function drawMap() {
   const far = P * 1.1;
-  g.strokeStyle = 'rgba(60,170,130,.55)'; g.lineWidth = 1.2; g.beginPath();
-  for (const line of map.coast) {
-    let last = null;
-    for (const [lat, lon] of line) {
-      const q = xy(lat, lon);
-      if (last && (Math.hypot(...q) < far * 2 || Math.hypot(...last) < far * 2)) { g.moveTo(...last); g.lineTo(...q); }
-      last = q;
+  const trace = (lines, style, dash) => {
+    g.strokeStyle = style; g.lineWidth = 1.2; g.setLineDash(dash); g.beginPath();
+    for (const line of lines) {
+      let last = null;
+      for (const [lat, lon] of line) {
+        const q = xy(lat, lon);
+        // a border's straight runs can be long, so also draw a piece whose ends are both outside but which passes near
+        if (last && (Math.hypot(...q) < far * 2 || Math.hypot(...last) < far * 2 || cuts(last, q, far))) { g.moveTo(...last); g.lineTo(...q); }
+        last = q;
+      }
     }
+    g.stroke(); g.setLineDash([]);
+  };
+  if (saved.states) trace(map.borders, `hsla(${color.map},.6)`, [10, 4, 2, 4]);
+  if (saved.coast) trace(map.coast, `hsla(${color.map},.55)`, []);
+  const shows = (big) => (saved.range > 30 ? big === 2 : saved.range > 10 ? big >= 1 : true);
+  if (saved.runways) for (const [name, aLat, aLon, bLat, bLon] of map.runways) {
+    if (!shows(mapSize.get(name) || 0)) continue;
+    const a = xy(aLat, aLon), b = xy(bLat, bLon), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (Math.hypot(...a) > far || len < .5) continue;
+    g.strokeStyle = rgba(.75); g.lineWidth = 2; g.lineCap = 'butt'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+    if (!hub || name !== hub.name) continue;        // the main airport also gets its approach paths, 10 miles out
+    const out = 10 * P / saved.range / len, dx = (b[0] - a[0]) * out, dy = (b[1] - a[1]) * out;
+    g.strokeStyle = rgba(.3); g.lineWidth = 1; g.setLineDash([P / saved.range, P / saved.range / 2]);
+    for (const [q, s] of [[a, -1], [b, 1]]) { g.beginPath(); g.moveTo(...q); g.lineTo(q[0] + s * dx, q[1] + s * dy); g.stroke(); }
+    g.setLineDash([]);
   }
-  g.stroke();
-  for (const [name, lat, lon, big] of map.airports) {
-    if (saved.range > 40 ? big < 2 : saved.range > 10 ? big < 1 : false) continue;
+  if (saved.airports) for (const [name, lat, lon, big] of map.airports) {
+    if (!shows(big)) continue;
     const [x, y] = xy(lat, lon);
     if (Math.hypot(x, y) > P - 8) continue;
     g.strokeStyle = rgba(.45); g.lineWidth = 1.2; g.strokeRect(x - 3.5, y - 3.5, 7, 7);
@@ -178,7 +240,7 @@ function drawMap() {
 
 function drawScale() {
   g.lineWidth = 1; g.strokeStyle = rgba(.22);
-  for (let m = MARKS[saved.range]; m < saved.range; m += MARKS[saved.range]) {
+  if (saved.rings) for (let m = MARKS[saved.range]; m < saved.range; m += MARKS[saved.range]) {
     const r = P * m / saved.range;
     circle(r); g.stroke();
     text(m + '', r * .707 + 8, -r * .707 - 6, 11, .5);
@@ -186,6 +248,7 @@ function drawScale() {
 }
 
 function drawSweep(deg) {
+  if (!saved.sweep) return;
   for (let i = 0; i < 45; i++) {                    // fading wedge behind the beam
     g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, P, rad(deg - 90 - (i + 1) * 1.4), rad(deg - 90 - i * 1.4)); g.closePath();
     g.fillStyle = rgba(.16 * (1 - i / 45) ** 2); g.fill();
@@ -194,11 +257,16 @@ function drawSweep(deg) {
 }
 
 function drawOwn() {
+  const [x, y] = xy(own.lat, own.lon);
+  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round';
+  if (own.fixed || mid !== own) { g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); g.stroke(); }
+  if (own.fixed || Math.hypot(x, y) > P - 14) return;
+  if (mid !== own) text('YOU', x, y + 22, 13, 1, 600);
   g.save();
+  g.translate(x, y);
   g.rotate(rad((own.hdg || 0) - turn()));
-  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath();
-  if (own.fixed) { g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); }
-  else { g.moveTo(0, -11); g.lineTo(0, 10); g.moveTo(-10, -1); g.lineTo(10, -1); g.moveTo(-5, 9); g.lineTo(5, 9); }
+  g.strokeStyle = '#e8fff0'; g.beginPath();
+  { g.moveTo(0, -11); g.lineTo(0, 10); g.moveTo(-10, -1); g.lineTo(10, -1); g.moveTo(-5, 9); g.lineTo(5, 9); }
   g.stroke(); g.restore();
 }
 
@@ -211,25 +279,29 @@ const arrow = (p) => (p.vs > 300 ? '↑' : p.vs < -300 ? '↓' : ' ');
 function drawPlanes(t) {
   const list = [];
   for (const [id, k] of planes) {
-    if (!k.shown) continue;
+    if (!k.shown || !passes(k.shown)) continue;
     const [x, y] = xy(k.shown.lat, k.shown.lon), r = Math.hypot(x, y);
     if (r > P - 4) continue;
-    list.push({ id, k, x, y, r, a: .35 + .65 * Math.max(0, 1 - (t - k.shownAt) / SWEEP) });
+    list.push({ id, k, x, y, r, a: saved.sweep ? .35 + .65 * Math.max(0, 1 - (t - k.shownAt) / SWEEP) : .9, alarm: k.shown.em || '' });
+  }
+  if (saved.close) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {   // CA: conflict alert
+    const p = list[i].k.shown, q = list[j].k.shown;
+    if (Math.abs(p.alt - q.alt) < 500 && apart(p, q) < 1.5) { list[i].alarm ||= 'CA'; list[j].alarm ||= 'CA'; }
   }
   list.sort((a, b) => (b.id === selected) - (a.id === selected) || a.r - b.r);
   const taken = list.map(({ x, y }) => [x - 6, y - 6, 12, 12]);
   // keep labels off the buttons, the top readout and the status line
-  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-165, 40 - R, 330, selected !== null && planes.has(selected) ? 78 : 50]);
+  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
   let labels = 0;
   for (const q of list) {
     const { k, x, y, a } = q, p = k.shown, sel = q.id === selected;
-    k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, rgba(a * .1 * (i + 1))); });
+    if (saved.trails) k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, rgba(a * .1 * (i + 1))); });
     const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / saved.range);   // line = where it will be in a minute
-    g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke();
-    slash(x, y, 8, 5, sel ? '#fff' : rgba(a));
+    if (saved.course) { g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
+    slash(x, y, 8, 5, q.alarm ? color.alarm : sel ? '#fff' : rgba(a));
     if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x - 11, y - 11, 22, 22); }
-    if (labels >= 30 && !sel) continue;
-    const l1 = p.call || p.type || '?', alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
+    if ((labels >= 30 || !saved.labels) && !sel && !q.alarm) continue;
+    const l1 = (p.call || p.type || '?') + (q.alarm && ' ' + q.alarm), alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
     const l2 = p.type && t % 5000 > 3000 ? alt + p.type : speed;             // speed and type take turns, as on a controller's scope
     g.font = mono(13, 600);
     const tw = Math.max(...[l1, speed, alt + p.type].map((s) => g.measureText(s).width)), th = 30;
@@ -240,8 +312,9 @@ function drawPlanes(t) {
     taken.push(spot); labels++;
     const lx = Math.max(spot[0], Math.min(x, spot[0] + tw)), ly = spot[1] + th / 2 > y ? spot[1] : spot[1] + th, ld = Math.hypot(lx - x, ly - y);
     if (ld > 9) { g.strokeStyle = rgba(a * .7); g.lineWidth = 1; g.beginPath(); g.moveTo(x + (lx - x) * 8 / ld, y + (ly - y) * 8 / ld); g.lineTo(lx, ly); g.stroke(); }
-    g.fillStyle = 'rgba(3,18,9,.7)'; g.fillRect(spot[0] - 2, spot[1], tw + 4, th);
-    text(l1, spot[0], spot[1] + 8, 13, sel ? 1 : a, 600, 'left');
+    g.fillStyle = `hsla(${color.back},.7)`; g.fillRect(spot[0] - 2, spot[1], tw + 4, th);
+    if (!q.alarm) text(l1, spot[0], spot[1] + 8, 13, sel ? 1 : a, 600, 'left');
+    else if (t % 1000 < 650) { text('', 0, 0, 13, 1, 600, 'left'); g.fillStyle = color.alarm; g.fillText(l1, spot[0], spot[1] + 8); }
     text(l2, spot[0], spot[1] + 23, 13, sel ? 1 : a * .85, 400, 'left');
   }
 }
@@ -251,30 +324,41 @@ function drawReadout() {
   const k = selected !== null && planes.get(selected);
   if (k && k.shown) {
     const p = k.now;
-    g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-165, -P + 10, 330, 70);
+    g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-165, -P + 10, 330, 70);
     text([p.call, p.type].filter(Boolean).join('  '), 0, -P + 24, 18, 1, 600);
     text(`${p.alt.toLocaleString('en-US')} ft${arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
-    text(`${miles(p).toFixed(1)} NM away`, 0, -P + 67, 15);
-  } else { g.fillStyle = 'rgba(0,24,10,.82)'; g.fillRect(-110, -P + 14, 220, place ? 38 : 20); text(saved.headUp && !own.fixed ? `${source}  HDG ${String(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1).padStart(3, '0')}` : source, 0, -P + 24, 13, .7, 600); if (place) text(place.length > 24 ? place.slice(0, 23) + '\u2026' : place, 0, -P + 42, 15, 1, 600); }
+    const b = mod(Math.round(bearing(...xy(p.lat, p.lon)) + turn() - (own.var || 0)) - 1, 360) + 1;
+    text(`${String(b).padStart(3, '0')}\u00b0  ${apart(mid, p).toFixed(1)} NM${mid !== own ? ' from ' + hub.name : ''}`, 0, -P + 67, 15);
+  } else {
+    const short = (s) => (s.length > 24 ? s.slice(0, 23) + '\u2026' : s), three = (n) => String(n).padStart(3, '0');
+    const lines = [[saved.headUp && !own.fixed && !saved.tower ? `${source}  HDG ${three(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1)}` : source, 13, .7]];
+    if (mid !== own) lines.push(['AIRPORT ' + hub.name, 15, 1]); else if (place) lines.push([short(place), 15, 1]);
+    if (saved.alt) lines.push([`ALT ${three(saved.low * 10)}-${three(saved.high * 10)}`, 13, .8]);
+    g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-110, -P + 14, 220, 2 + 18 * lines.length);
+    lines.forEach(([s, size, a], n) => text(s, 0, -P + 24 + 18 * n, size, a, 600));
+  }
 }
 
 let lastDeg = 0;
 function frame(t) {
+  if (off) return;
   requestAnimationFrame(frame);
   P = R;                                            // the case carries the compass rose
   g.clearRect(-R, -R, W, W);
   const bg = g.createRadialGradient(0, 0, 0, 0, 0, R);
-  bg.addColorStop(0, '#05200f'); bg.addColorStop(1, '#020b05');
+  bg.addColorStop(0, color.glow); bg.addColorStop(1, color.edge);
   g.fillStyle = bg; circle(R); g.fill();
   const deg = mod(t / SWEEP * 360, 360);
   const linked = heard && t - heard < 5000, lamp = linked ? own ? 'on' : 'wait' : '';
   if ($('lamp').className !== lamp) $('lamp').className = lamp;
   if (own && linked) {
-    cosLat = Math.cos(rad(own.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
+    findHub(t);
+    mid = saved.tower && hub ? hub : own;
+    cosLat = Math.cos(rad(mid.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
     for (const [id, k] of planes) {
       if (t - k.at > 12000) { planes.delete(id); if (id === selected) selected = null; continue; }
       const b = bearing(...xy(k.now.lat, k.now.lon));
-      if (mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
+      if (!saved.sweep ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
         if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); if (k.trail.length > 5) k.trail.shift(); }
         k.shown = k.now; k.shownAt = t;
       }
@@ -307,17 +391,95 @@ const limit = { dx: 60, dy: 60, dr: 60 };
 const nudge = (k, d) => () => { saved[k] = Math.max(-limit[k], Math.min(limit[k], saved[k] + d * (saved.flip && k !== 'dr' ? -1 : 1))); save(); };
 const dim = (d) => () => { saved.dim = Math.max(0, Math.min(.8, +(saved.dim + d).toFixed(1))); save(); };
 
-label('LINE UP THE CIRCLE WITH THE CASE', -262);
-key('SMALLER', -150, -210, 140, nudge('dr', -2)); key('UP', 0, -210, 140, nudge('dy', -2)); key('BIGGER', 150, -210, 140, nudge('dr', 2));
-key('LEFT', -150, -148, 140, nudge('dx', -2)); key('DOWN', 0, -148, 140, nudge('dy', 2)); key('RIGHT', 150, -148, 140, nudge('dx', 2));
-label('SCREEN', -84);
-key('DIMMER', -75, -34, 140, dim(.2)); key('BRIGHTER', 75, -34, 140, dim(-.2));
-label('PICTURE', 30);
-key('FLIP', -150, 80, 140, () => { saved.flip = !saved.flip; save(); });
-key('RESET', 0, 80, 140, () => { Object.assign(saved, { dx: 0, dy: 0, dr: 0, dim: 0, flip: false }); save(); });
+// the menu's pages
+const PAGES = ['VIEW', 'MAP', 'PLANES', 'SETUP'].map((name, i) => {
+  panel = $('menu');
+  const tab = key(name, (i - 1.5) * 128, -258, 118, () => showPage(i));
+  const page = document.createElement('div');
+  page.className = 'page';
+  panel.append(page);
+  return { tab, page };
+});
+const showPage = (n) => PAGES.forEach(({ tab, page }, i) => { tab.classList.toggle('set', i === n); page.classList.toggle('on', i === n); });
+key('CLOSE', 0, 278, 180, () => $('menu').classList.remove('on'));
+const refresh = [];                                 // redraws every switch from the settings
+const toggle = (name, k, x, y, words = ['OFF', 'ON'], w = 260) => {
+  const b = key('', x, y, w, () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); });
+  refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
+};
+
+panel = PAGES[0].page;
+label('MIDDLE OF THE SCOPE', -190);
+toggle('CENTER', 'tower', 0, -145, ['YOU', 'AIRPORT']);
+label('SCOPE', -78);
+toggle('RINGS', 'rings', -136, -32); toggle('SWEEP', 'sweep', 136, -32);
+label('COLOR', 32);
+Object.entries(COLORS).forEach(([name, [h, s, l]], i, all) => {
+  const b = key('', (i - (all.length - 1) / 2) * 68, 78, 54, () => { saved.color = name; save(); });
+  b.className = 'swatch';
+  b.style.background = `hsl(${h},${s}%,${l - 10}%)`;
+  b.setAttribute('aria-label', name);
+  refresh.push(() => b.classList.toggle('picked', saved.color === name));
+});
+label('SCREEN', 142);
+key('DIMMER', -75, 188, 140, dim(.2)); key('BRIGHTER', 75, 188, 140, dim(-.2));
+
+panel = PAGES[1].page;
+label('SHOW ON THE MAP', -150);
+toggle('COASTLINES', 'coast', -136, -100); toggle('STATE LINES', 'states', 136, -100);
+toggle('AIRPORTS', 'airports', -136, -34); toggle('RUNWAYS', 'runways', 136, -34);
+
+panel = PAGES[2].page;
+label('SHOW WITH EACH PLANE', -190);
+toggle('LABELS', 'labels', -136, -145); toggle('TRAILS', 'trails', 136, -145);
+toggle('COURSE LINES', 'course', -136, -83); toggle('CLOSE CALLS', 'close', 136, -83);
+label('HIDE PLANES OUTSIDE THESE HEIGHTS', -18);
+toggle('HEIGHT FILTER', 'alt', 0, 28);
+const LEVELS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 28, 32, 36, 40, 45, 60];   // thousands of feet
+for (const [k, name, y] of [['low', 'FROM', 92], ['high', 'UP TO', 152]]) {
+  const move = (d) => () => {
+    const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
+    if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
+  };
+  key('\u2212', -190, y, 64, move(-1)); key('+', 190, y, 64, move(1));
+  label('', y);
+  const p = panel.lastChild;
+  p.style.fontSize = '20px';
+  refresh.push(() => { p.textContent = `${name} ${(saved[k] * 1000).toLocaleString('en-US')} FT`; p.style.opacity = saved.alt ? 1 : .45; });
+}
+
+panel = PAGES[3].page;
+label('LINE UP THE CIRCLE WITH THE CASE', -190);
+key('SMALLER', -150, -138, 140, nudge('dr', -2)); key('UP', 0, -138, 140, nudge('dy', -2)); key('BIGGER', 150, -138, 140, nudge('dr', 2));
+key('LEFT', -150, -76, 140, nudge('dx', -2)); key('DOWN', 0, -76, 140, nudge('dy', 2)); key('RIGHT', 150, -76, 140, nudge('dx', 2));
+label('PICTURE', -6);
+key('FLIP', -150, 44, 140, () => { saved.flip = !saved.flip; save(); });
+key('RESET', 0, 44, 140, () => { Object.assign(saved, { dx: 0, dy: 0, dr: 0, dim: 0, flip: false }); save(); });
 // only reload if the PC answers: otherwise the iPad is stuck on an error page
-key('RELOAD', 150, 80, 140, async () => { try { if ((await fetch('/', { cache: 'no-store' })).ok) location.reload(); } catch {} });
-key('CLOSE', 0, 190, 180, () => $('menu').classList.remove('on'));
+key('RELOAD', 150, 44, 140, async () => { try { if ((await fetch('/', { cache: 'no-store' })).ok) location.reload(); } catch {} });
+if (!LEVELS.includes(saved.low) || !LEVELS.includes(saved.high) || saved.low >= saved.high) Object.assign(saved, { low: DEFAULTS.low, high: DEFAULTS.high });
+showPage(0);
+
+// --- power: a page can't switch the iPad off, so this blanks the screen, douses the lamp and stops asking for planes ---
+const squeeze = [{ transform: 'scale(1)' }, { transform: 'scale(1, .006)', filter: 'brightness(3)', offset: .6 }, { transform: 'scale(.004)', filter: 'brightness(6)' }];
+$('power').onclick = () => {
+  if (off) return;
+  off = true;
+  es.close();
+  document.body.classList.add('going');
+  setTimeout(() => document.body.classList.add('off'), 420);
+  canvas.animate(squeeze, { duration: 440, easing: 'ease-in', fill: 'forwards' });
+};
+$('off').onclick = () => {
+  off = false;
+  document.body.classList.remove('off');
+  canvas.getAnimations().forEach((a) => a.cancel());
+  canvas.animate([...squeeze].reverse().map(({ transform, filter }) => ({ transform, filter })), { duration: 500, easing: 'ease-out' });
+  setTimeout(() => document.body.classList.remove('going'), 450);
+  heard = performance.now();                        // a moment's grace before "no link"
+  connect();
+  requestAnimationFrame(frame);
+};
 $('menuOpen').onclick = () => $('menu').classList.add('on');
 
 // --- search: its own keyboard, because the case covers most of the iPad's ---
@@ -370,6 +532,7 @@ addEventListener('keydown', (e) => {                // a real keyboard works too
 });
 
 showHits([]);
+refresh.forEach((f) => f());
 layout();
 connect();
 requestAnimationFrame(frame);

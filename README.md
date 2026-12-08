@@ -1,6 +1,6 @@
 # flightsim-radar
 
-An old-school green radar scope for an iPad in a 3D-printed console. A small program on the flight sim PC reads the sim and serves the page over the home network. Nothing is hosted.
+An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed console. A small program on the flight sim PC reads the sim and serves the page over the home network. Nothing is hosted.
 
 ![The console](pictures/console.png)
 
@@ -8,9 +8,9 @@ An old-school green radar scope for an iPad in a 3D-printed console. A small pro
 |---|---|---|
 | ![Hood off](pictures/hood-off.png) | ![Home knob out](pictures/home-knob-out.png) | ![Controls](pictures/controls.png) |
 
-| Live traffic over New York | A plane picked out | Search | Menu |
-|---|---|---|---|
-| ![New York](pictures/radar-new-york.jpg) | ![Plane selected](pictures/radar-plane-selected.jpg) | ![Search](pictures/radar-search.jpg) | ![Menu](pictures/radar-menu.jpg) |
+| Live traffic over New York | Centered on an airport, in amber | Search | Menu: view | Menu: planes |
+|---|---|---|---|---|
+| ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) | ![Menu](pictures/radar-menu.jpg) | ![Planes menu](pictures/radar-menu-planes.jpg) |
 
 The console pictures are computer renderings with a real screenshot placed on the iPad. It hasn't been printed yet, or tested with a real simulator or iPad. More: [front](pictures/console-front.png), [back](pictures/console-back.png), [hood lifting off](pictures/hood-lifting-off.png), [3D view](console/assembled-view.stl).
 
@@ -18,20 +18,24 @@ The console pictures are computer renderings with a real screenshot placed on th
 
 - **Program for the sim PC:** [Flight Sim Radar.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow [SETUP.txt](SETUP.txt)
 - **3D print files and assembly:** [console](console/README.md)
+- **Is it safe?** [What it opens, sends and protects](SECURITY.md)
 
 ## Questions for the pilot
 
-1. Which simulator: Microsoft Flight Simulator 2020, 2024 or X-Plane? On a PC?
-2. Should the scope stay centered on your plane (now), or on an airport like a real tower's?
-3. Hide planes above or below a height? Over a busy city, half the traffic is just passing over at 35,000 feet.
-4. More map: runway lines, airspace rings, state borders? It shows coastlines and airports now.
-5. Does anything on the panel look wrong?
+1. Which simulator: Microsoft Flight Simulator 2020, 2024 or X-Plane? On a PC? (It can't work with an Xbox.)
+2. Does anything on the panel or the scope look wrong?
+3. What's missing? Airspace rings, navaids, weather?
 
 ## What it does
 
-- **Microsoft Flight Simulator 2020/2024** through SimConnect, **X-Plane 12.1.1+** through its local web API, checked automatically
+- **Microsoft Flight Simulator 2020/2024** through SimConnect, **X-Plane 12.1.1+** through its local web API. It finds whichever is running by itself; nothing to install or set up in the sim
 - **Real planes** from adsb.lol when no sim is flying (500 requests a day, so about 2.7 hours of watching)
 - **Search** for a city, state or airport code, from a city list kept on the PC
+- **Menu on the scope** to turn each of these on or off: rings, sweep, coastlines, state lines, airports, runways and approach paths, labels, trails, course lines, close-call warnings, a height filter
+- **Center on** your plane or on the nearest big airport, like a tower's scope
+- **Seven colors**: green, yellow, amber, red, blue, purple, white
+- **Power button** that blanks the scope, and an amber lamp that shows through the console
+- **Distress codes** turn a real plane red: emergency, radio failure, hijack
 - Setup guide for the person using it: [SETUP.txt](SETUP.txt)
 
 ## Work on it
@@ -49,4 +53,4 @@ Needs Node 24.
 
 ## Credits
 
-Live aircraft: [adsb.lol](https://adsb.lol) (ODbL). Coastlines: Natural Earth. Airports: airport-data-js (CC BY 4.0). Cities: GeoNames (CC BY 4.0). SimConnect: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
+Live aircraft: [adsb.lol](https://adsb.lol) (ODbL). Coastlines and country borders: Natural Earth. State lines: US Census Bureau. Runways: [OurAirports](https://ourairports.com) (public domain). Airports: airport-data-js (CC BY 4.0). Cities: GeoNames (CC BY 4.0). SimConnect: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).

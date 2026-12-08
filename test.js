@@ -1,7 +1,7 @@
 // Stand-in simulators: a fake SimConnect server and a fake X-Plane web API. Run: npm test
 const test = require('node:test'), assert = require('node:assert'), net = require('node:net'), http = require('node:http');
 const sources = require('./sources.js');
-const { createServer, nearby } = require('./server.js');
+const { createServer, nearby, isHome, isOurs } = require('./server.js');
 const { makeSearch } = require('./places.js');
 
 const quiet = () => {};
@@ -89,15 +89,15 @@ test('X-Plane: own plane, traffic, and recovery when ids change', async () => {
 });
 
 test('real planes: parked and position-less aircraft dropped, coasting goes the right way', () => {
-  const got = sources.parseLive({ ac: [{ hex: 'a', flight: 'DAL1 ', t: 'B712', lat: 33, lon: -84, alt_baro: 5000, gs: 360, track: 90 }, { hex: 'b', lat: 33, lon: -84, alt_baro: 'ground' }, { hex: 'c', alt_baro: 100 }] });
-  assert.deepEqual(got.map((p) => [p.id, p.call]), [['a', 'DAL1']]);
+  const got = sources.parseLive({ ac: [{ hex: 'a', flight: 'DAL1 ', t: 'B712', lat: 33, lon: -84, alt_baro: 5000, gs: 360, track: 90, squawk: '7700' }, { hex: 'b', lat: 33, lon: -84, alt_baro: 'ground' }, { hex: 'c', alt_baro: 100 }] });
+  assert.deepEqual(got.map((p) => [p.id, p.call, p.em]), [['a', 'DAL1', 'EM']]);
   const c = sources.coast(got[0], 60);                                               // 6 nm east
   assert.ok(Math.abs(c.lat - 33) < 1e-9 && Math.abs((c.lon + 84) * 60 * Math.cos((33 * Math.PI) / 180) - 6) < 0.01);
 });
 
 test('map lookup works near the date line', () => {
-  const map = { coast: [{ box: [50, 179, 51, 179.9], pts: [1] }, { box: [50, 0, 51, 1], pts: [2] }], airports: [['A', 50, -179.5, 1], ['B', 50, 10, 1]] };
-  assert.deepEqual(nearby(map, 50.5, -179.8), { coast: [[1]], airports: [['A', 50, -179.5, 1]] });
+  const map = { borders: [], runways: [['A', 50, -179.5, 50, -179.4], ['B', 50, 10, 50, 10.1]], coast: [{ box: [50, 179, 51, 179.9], pts: [1] }, { box: [50, 0, 51, 1], pts: [2] }], airports: [['A', 50, -179.5, 1], ['B', 50, 10, 1]] };
+  assert.deepEqual(nearby(map, 50.5, -179.8), { coast: [[1]], borders: [], runways: [['A', 50, -179.5, 50, -179.4]], airports: [['A', 50, -179.5, 1]] });
 });
 
 test('place search: city, city and state, whole state, airport, accents', () => {
@@ -113,7 +113,7 @@ test('place search: city, city and state, whole state, airport, accents', () => 
 
 test('web server: streams, and gives out nothing but its own files', async () => {
   const went = [];
-  const srv = createServer({ map: { coast: [], airports: [] }, snapshot: () => ({ source: 'T', own: null, planes: [] }), goTo: (p) => went.push(p) });
+  const srv = createServer({ map: { coast: [], borders: [], runways: [], airports: [] }, snapshot: () => ({ source: 'T', own: null, planes: [] }), goTo: (p) => went.push(p) });
   const root = 'http://127.0.0.1:' + await listen(srv);
   const ev = await fetch(root + '/events');
   assert.match(new TextDecoder().decode((await ev.body.getReader().read()).value), /^data: \{"source":"T"/);
@@ -127,4 +127,43 @@ test('web server: streams, and gives out nothing but its own files', async () =>
   for (const bad of ['nope', 'null', { lat: 95, lon: 0, label: 'x' }, { lat: '1/../x', lon: 0, label: 'x' }, { lat: 1, lon: 1 }]) assert.equal(await go(bad), 400, JSON.stringify(bad));
   assert.deepEqual(went, [{ name: 'Atlanta, GA', lat: 33, lon: -84 }, null]);
   srv.closeAllConnections(); srv.close();
+});
+
+test('security: only the house, only our own page, and nothing it is sent can knock it over', async () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.9.9', '192.168.1.50']) assert.ok(isHome(ip), ip);
+  for (const ip of ['8.8.8.8', '172.32.0.1', '100.64.0.1', '192.169.0.1', '::1', '::ffff:8.8.8.8', '', undefined]) assert.ok(!isHome(ip), ip);
+  for (const h of ['localhost:8080', 'LOCALHOST', '192.168.1.50:8080', require('node:os').hostname() + '.local:8080']) assert.ok(isOurs(h), h);
+  for (const h of ['evil.com', 'localhost.evil.com', '192.168.1.50.evil.com', '8.8.8.8', '', undefined]) assert.ok(!isOurs(h), h);
+
+  const srv = createServer({ map: { coast: [], borders: [], runways: [], airports: [] }, snapshot: () => ({}), search: (q) => [q.length] });
+  const port = await listen(srv);
+  // raw requests, because a browser or fetch would tidy them up first
+  const raw = (text) => new Promise((done) => { let got = ''; const s = net.connect(port, '127.0.0.1', () => s.write(text)); s.on('data', (d) => { got += d; s.end(); }); s.on('error', () => {}); s.on('close', () => done(+got.slice(9, 12))); });
+  const get = (p, host = 'localhost', extra = '') => raw(`GET ${p} HTTP/1.1\r\nHost: ${host}\r\n${extra}\r\n`);
+  const post = (body, extra = '') => raw(`POST /goto HTTP/1.1\r\nHost: localhost:${port}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n${extra}\r\n${body}`);
+  const place = JSON.stringify({ lat: 1, lon: 1, label: 'x' });
+  assert.equal(await get('/'), 200);
+  assert.equal(await get('/', 'evil.com'), 403);
+  assert.equal(await get('//'), 400);   // used to crash the program
+  for (const p of ['http://[', '*', '/%', '/%00', '/../../config.json', '//x/config.json', '/__proto__', '/toString']) assert.ok([400, 403, 404].includes(await get(p)), p);
+  assert.equal(await get('/', 'localhost', 'X: ' + 'a'.repeat(9000) + '\r\n'), 431);
+  assert.equal(await raw('TRACE / HTTP/1.1\r\nHost: localhost\r\n\r\n'), 405);
+  assert.equal(await raw('rubbish\r\n\r\n'), 400);
+  assert.equal(await post(place), 204);
+  assert.equal(await post(place, `Origin: http://localhost:${port}\r\n`), 204);
+  for (const o of ['http://evil.com', 'null', `https://localhost:${port}`, 'http://localhost:1']) assert.equal(await post(place, `Origin: ${o}\r\n`), 403, o);
+  assert.equal(await post('x'.repeat(5000)), 0);   // hung up on
+  for (const body of ['[]', '1', '{"lat":1e999,"lon":0,"label":"x"}', '{"__proto__":{"home":true}}']) assert.equal(await post(body), 400, body);
+  const root = 'http://127.0.0.1:' + port, page = await fetch(root + '/');
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'sha256-/);
+  assert.equal(page.headers.get('access-control-allow-origin'), null);
+  assert.deepEqual(await (await fetch(root + '/search?q=' + 'a'.repeat(2000))).json(), [100]);
+  const screens = await Promise.all(Array.from({ length: 12 }, () => fetch(root + '/events')));
+  assert.equal(screens.filter((r) => r.status === 200).length, 8);
+  assert.equal(await get('/'), 200);   // still standing
+  srv.closeAllConnections(); srv.close();
+
+  const nasty = sources.parseLive({ ac: [null, { hex: {} }, { hex: 'a', flight: 'X\u001b[31m' + 'y'.repeat(99), t: {}, r: [], lat: 1, lon: 1, alt_baro: 1, track: 'x', gs: {}, baro_rate: null }] });
+  assert.deepEqual(nasty, [{ id: 'a', call: 'X[31myyy', type: '', lat: 1, lon: 1, alt: 1, hdg: 0, gs: 0, vs: 0, em: undefined }]);
+  for (const j of [null, {}, { ac: 'x' }, []]) assert.deepEqual(sources.parseLive(j), []);
 });

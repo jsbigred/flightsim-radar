@@ -1,5 +1,5 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
-const fs = require('node:fs'), http = require('node:http'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
+const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
 const sources = require('./sources.js'), { makeSearch } = require('./places.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
@@ -16,12 +16,14 @@ function loadConfig() {
   return c;
 }
 
-// Coastline pieces and airports near a point.
+// Coastline and border pieces, airports and runways near a point.
 function nearby(map, lat, lon, deg = 2) {
   const wide = deg / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
   const dLon = (x) => ((x - lon + 540) % 360) - 180;
+  const lines = (list) => list.filter(({ box: [s, w, n, e] }) => s < lat + deg && n > lat - deg && (dLon(w) < wide && dLon(e) > -wide)).map((c) => c.pts);
   return {
-    coast: map.coast.filter(({ box: [s, w, n, e] }) => s < lat + deg && n > lat - deg && (dLon(w) < wide && dLon(e) > -wide)).map((c) => c.pts),
+    coast: lines(map.coast), borders: lines(map.borders),
+    runways: map.runways.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
     airports: map.airports.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
   };
 }
@@ -31,15 +33,37 @@ function parseGoTo(body) {
   const { lat, lon, label, home } = JSON.parse(body);
   if (home === true) return null;
   if (!(typeof lat === 'number' && typeof lon === 'number' && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && typeof label === 'string' && label)) throw new Error('bad place');
-  return { name: label.slice(0, 60), lat, lon };
+  return { name: label.replace(/\p{C}/gu, '').slice(0, 60), lat, lon };
 }
 
+// Only devices in the house may connect, even if the router is ever set to let the internet in.
+const house = new net.BlockList();
+for (const [ip, bits] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['169.254.0.0', 16]]) house.addSubnet(ip, bits);
+const isHome = (ip) => net.isIPv4(ip || '') && house.check(ip);
+
+// A website can point its own name at this PC and then read the radar through a visitor's browser. Turning away names that aren't ours stops it.
+const ME = os.hostname().toLowerCase(), NAMES = new Set(['localhost', ME, ME + '.local', ME + '.lan', ME + '.home']);
+const isOurs = (host) => { const name = (host || '').toLowerCase().replace(/:\d+$/, ''); return isHome(name) || NAMES.has(name); };
+
+const PAGE = asset('index.html').toString().replace(/\r\n/g, '\n');
+const hash = (tag) => `'sha256-${crypto.createHash('sha256').update(new RegExp(`<${tag}>([^]*?)</${tag}>`).exec(PAGE)[1]).digest('base64')}'`;
+const SAFE = {   // the browser runs only the script and style we shipped, loads only from here, and shows the page in no other site
+  'content-security-policy': `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin',
+};
+const MAX_SCREENS = 8;
+
 function createServer({ map, snapshot, search = () => [], goTo = () => {}, clients = new Set() }) {
-  const pages = { '/': ['index.html', 'text/html; charset=utf-8'], '/icon.png': ['icon.png', 'image/png'] };
-  return http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x');
+  const pages = { '/': [PAGE, 'text/html; charset=utf-8'], '/icon.png': [asset('icon.png'), 'image/png'] };
+  const server = http.createServer({ maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 5000 }, (req, res) => {
+    for (const [k, v] of Object.entries(SAFE)) res.setHeader(k, v);
+    if (!isOurs(req.headers.host)) return res.writeHead(403, { 'content-type': 'text/plain' }).end('Use the address shown in the radar window on the PC.');
+    const url = URL.parse(req.url, 'http://x');
+    if (!url || !req.url.startsWith('/')) return res.writeHead(400).end();
     if (req.method === 'POST' && url.pathname === '/goto') {
-      // insisting on JSON stops other websites from posting here through someone's browser
+      // other websites can't post here through someone's browser: the sender must be our own page, and it must be JSON
+      const from = req.headers.origin;
+      if (from && from.toLowerCase() !== 'http://' + req.headers.host.toLowerCase()) return res.writeHead(403).end();
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return res.writeHead(415).end();
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 1000) req.destroy(); });
@@ -52,10 +76,10 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, clien
       return;
     }
     if (req.method !== 'GET') return res.writeHead(405).end();
-    if (url.pathname === '/search') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(search(url.searchParams.get('q') || '')));
-    if (pages[url.pathname]) {
-      const [file, type] = pages[url.pathname];
-      return res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(asset(file));
+    if (url.pathname === '/search') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(search((url.searchParams.get('q') || '').slice(0, 100))));
+    if (Object.hasOwn(pages, url.pathname)) {
+      const [body, type] = pages[url.pathname];
+      return res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }).end(body);
     }
     if (url.pathname === '/map') {
       const lat = parseFloat(url.searchParams.get('lat')), lon = parseFloat(url.searchParams.get('lon'));
@@ -63,8 +87,9 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, clien
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(nearby(map, lat, lon)));
     }
     if (url.pathname === '/events') {
+      if (clients.size >= MAX_SCREENS) return res.writeHead(503).end();
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      const send = () => res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+      const send = () => (res.writableLength > 1e6 ? res.destroy() : res.write(`data: ${JSON.stringify(snapshot())}\n\n`));   // a stuck iPad must not pile up data here
       const timer = setInterval(send, 1000);
       clients.add(res);
       req.on('close', () => { clearInterval(timer); clients.delete(res); });
@@ -72,6 +97,9 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, clien
     }
     res.writeHead(404).end();
   });
+  server.maxConnections = 64;
+  server.on('connection', (s) => { if (!isHome(s.remoteAddress)) s.destroy(); });
+  return server;
 }
 
 function main() {
@@ -87,7 +115,7 @@ function main() {
     config.realPlanesNear = place;
     try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n'); } catch (e) { console.log('Could not remember that place:', e.message); }
   };
-  const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), fixed: p.fixed, var: Math.round(p.var || 0) });
+  const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), em: p.em, fixed: p.fixed, var: Math.round(p.var || 0) });
   const snapshot = () => {
     const flying = simRunning();
     if (!flying) away = false;
@@ -100,7 +128,7 @@ function main() {
   const map = JSON.parse(asset('map.json'));
   const server = createServer({ map, snapshot, clients, goTo, search: makeSearch(map.cities, map.airports) });
   server.on('error', (e) => fatal(e.code === 'EADDRINUSE' ? new Error(`Port ${config.port} is already in use. Is the radar already running? If not, change "port" in config.json.`) : e));
-  server.listen(config.port, () => {
+  server.listen(config.port, '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
     const ips = Object.entries(os.networkInterfaces()).filter(([n]) => !/vEthernet|VMware|VirtualBox|Tailscale|WSL/i.test(n)).flatMap(([, a]) => a)
       .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
     console.log('\n  FLIGHT SIM RADAR\n\n  On the iPad, open Safari and go to:\n');
@@ -115,5 +143,7 @@ function fatal(e) {
   setTimeout(() => process.exit(1), 60000);   // a double-clicked window would vanish before anyone could read it
 }
 
+// node-simconnect lets one slip out when a SimConnect.cfg on the PC is broken; that must not stop the radar
+if (require.main === module || sea.isSea()) process.on('unhandledRejection', (e) => console.log('  Could not reach the sim:', e.message));
 if (require.main === module || sea.isSea()) try { main(); } catch (e) { fatal(e); }
-module.exports = { createServer, nearby };
+module.exports = { createServer, nearby, isHome, isOurs };

@@ -1,11 +1,12 @@
 FLIGHT SIM RADAR
 Works with Microsoft Flight Simulator (2020 or 2024) and X-Plane 12.1.1 or newer, on the same PC.
+It finds the sim by itself. There is nothing to install or set up in the sim.
 
 ON THE PC
-1. Unzip the folder somewhere permanent, such as Documents.
+1. Unzip the folder somewhere permanent, such as Documents. Double-click "Put on Desktop" in it for a desktop icon.
 2. Double-click "Flight Sim Radar".
    - "Windows protected your PC": click More info, then Run anyway. (The program isn't signed.)
-   - "Allow public and private networks to access this app": tick Private networks, then Allow.
+   - "Allow public and private networks to access this app": tick only Private networks, then Allow.
 3. The window shows an address such as http://192.168.1.50:8080. To stop the radar, close the window.
 
 ON THE IPAD (same Wi-Fi as the PC, not guest Wi-Fi)
@@ -17,7 +18,14 @@ ON THE IPAD (same Wi-Fi as the PC, not guest Wi-Fi)
 
 USING IT
 - Start a flight and the radar switches to it by itself. With no flight running it shows real planes.
-- MENU also dims the screen.
+- The power button blanks the screen and puts out the lamp. Tap anywhere to turn it back on. (Only the iPad's own
+  button can switch the iPad off.)
+- MENU has four pages:
+    VIEW    middle of the scope (your plane, or the main airport nearby), rings, sweep, color, dimmer
+    MAP     coastlines, state lines, airports, and runways with their approach paths
+    PLANES  labels, trails, course lines, close calls (marks planes too near each other), and a height filter
+    SETUP   line up the circle, flip the picture
+- A real plane sending a distress code turns red: EM emergency, RF radio failure, HJ hijack.
 - - and + change the distance shown. NORTH UP and HEAD UP turn the picture.
 - SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. In the
   middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return.
