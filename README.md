@@ -8,9 +8,15 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|
 | ![Hood off](pictures/hood-off.png) | ![Home knob out](pictures/home-knob-out.png) | ![Controls](pictures/controls.png) |
 
-| Live traffic over New York | Centered on an airport, in amber | Search | Menu: view | Menu: planes |
-|---|---|---|---|---|
-| ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) | ![Menu](pictures/radar-menu.jpg) | ![Planes menu](pictures/radar-menu-planes.jpg) |
+| Live traffic over New York | Centered on an airport, in amber | Search |
+|---|---|---|
+| ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
+
+The menu's four pages:
+
+| View | Map | Planes | Setup |
+|---|---|---|---|
+| ![View page](pictures/menu-view.jpg) | ![Map page](pictures/menu-map.jpg) | ![Planes page](pictures/menu-planes.jpg) | ![Setup page](pictures/menu-setup.jpg) |
 
 The console pictures are computer renderings with a real screenshot placed on the iPad. It hasn't been printed yet, or tested with a real simulator or iPad. More: [front](pictures/console-front.png), [back](pictures/console-back.png), [hood lifting off](pictures/hood-lifting-off.png), [3D view](console/assembled-view.stl).
 
