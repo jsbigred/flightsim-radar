@@ -31,7 +31,7 @@ IPAD_W, IPAD_H, IPAD_T = 174.1, 250.6, 7.5          # Apple's published size
 HOME_UP = 10.7                                      # Home button centre from the iPad's edge (middle of the bezel)
 SIDE_FIT = 0.7                                      # iPad clearance per side
 LEAN = math.radians(10)
-W, D, WALL, FACE, FL = 248, 130, 3, 4, 4            # console width, box depth, walls, face and floor thickness
+W, D, WALL, FACE, FL = 248, 130, 2.4, 4, 4          # console width, box depth, walls, face and floor thickness
 HALF = W / 2
 IPAD_V0, PLUG_ROOM = 20, 33                         # iPad bottom up the face; room for the Lightning plug above it
 VT = IPAD_V0 + IPAD_H + PLUG_ROOM + WALL            # top of the hood, measured up the face
@@ -46,7 +46,7 @@ ROSE_R, ROSE_T = 84.8, 2.4                          # compass rose outer radius,
 BEZ_IN, BEZ_OUT, BEZ_H = 86, 96, 6                  # bezel
 HOLE_R = 78                                         # opening in the face
 PILOT, CLEAR_D = 2.6, 3.4                           # M3 self-tapping pilot / clearance diameters
-SHELF_D, DECK, RIM = 105, 12, 18                    # keyboard shelf
+SHELF_D, DECK, RIM = 105, 8, 14                      # keyboard shelf
 HANDLE_X, HANDLE_V, HANDLE_POST = 109.5, (62, 208), 24   # handle centres and post offset
 HOME_R, HOME_CB, HOME_T = 11.25, 14.2, 5            # finger hole radius; recess radius; face thickness there
 INK = 0.6                                           # depth of coloured legends
@@ -103,6 +103,21 @@ def stadium(length, r, angle=0.0):
 def prism(pts, x0, x1):
     """Extrude an outline given as (v up the face, n behind it) across the width. World frame."""
     return side(CrossSection([[(S * v + C * n, C * v - S * n) for v, n in pts]], FillRule.NonZero), x0, x1)
+
+
+def lattice(area, w, h, strut):
+    """Staggered diamond openings filling an (across, up) area, leaving out any whose peak would be cut flat."""
+    x0, z0, x1, z1 = area.bounds()
+    sky = CrossSection.batch_boolean([area.translate((0, 4 * k)) for k in range(h // 4)], OpType.Add)
+    cell = CrossSection([[(w / 2, 0), (0, h / 2), (-w / 2, 0), (0, -h / 2)]]).offset(-strut / 2 - 1.5).offset(1.5, circular_segments=32)
+    out = []
+    for j in range(int((z1 - z0) / (h / 2)) + 2):
+        for i in range(-8, 9):
+            c = cell.translate(((i + (j % 2) / 2) * w, z0 + (j - 0.5) * h / 2))
+            q = c ^ area
+            if q.area() > 0.15 * cell.area() and (c ^ sky).area() - q.area() < 0.5:
+                out.append(q.offset(-1).offset(1, circular_segments=32))
+    return CrossSection.batch_boolean(out, OpType.Add)
 
 
 # --- lettering ---
@@ -367,9 +382,8 @@ def cheek():
     """The right-hand side of the cradle: an upright web beside the iPad and a flange behind its edge."""
     vt, f = 216, GLASS + 1
     web = side([(front(0, BACK_N), 0), (D - 1, 0), (D - 1, 190), (front(vt * C, BACK_N), vt * C)], CH, CH + 3)
-    for z, r in ((52, 30), (116, 24), (170, 17)):
-        drop = CrossSection.batch_hull([CrossSection.circle(r, 96), CrossSection.circle(0.1, 8).translate((0, r * 1.414))])
-        web -= side(drop.translate(((front(z, BACK_N + 3) + D - WALL) / 2, z)), CH - 1, CH + 4)
+    room = CrossSection([[(front(0, BACK_N), 0), (D - 1, 0), (D - 1, 190), (front(vt * C, BACK_N), vt * C)]], FillRule.NonZero).offset(-9)
+    web -= side(lattice(room.translate((-74, 0)), 46, 54, 7).translate((74, 0)), CH - 1, CH + 4)
     web += prism([(5, f), (38, f), (38, BACK_N + 1), (5, BACK_N + 1)], CH, CH + 3)                  # guards; the gap clears the volume buttons
     web += prism([(106, BACK_N + 1), (117, f), (vt - 2, f), (vt, BACK_N + 1)], CH, CH + 3)
     web += prism([(5, BACK_N), (vt, BACK_N), (vt, BACK_N + 3), (5, BACK_N + 3)], CH - 12, CH + 1)
@@ -403,7 +417,14 @@ def base():
     clip -= Manifold.extrude(CrossSection.circle(1.9, 48) + CrossSection.square((2.7, 8)).translate((-1.35, -8)), 12).translate((0, 0, -1))
     clip = clip.translate((0, y, z0)) + Manifold.batch_hull([box(-4.4, 4.4, D - WALL - 0.5, D - 1, z0 - 14, z0), box(-4.4, 4.4, y + 2.5, D - 1, z0 - 0.2, z0 + 1)])
     b += clip.trim_by_plane((0, -1, 0), -(D - 1))
-    cut = [Manifold.extrude(stadium(60, 2.5, 90).translate((u, z)), 12).rotate((90, 0, 0)).translate((0, D + 5, 0)) for z in (110, 190) for u in (-66, -55, -44, -33, -22, 22, 33, 44, 55, 66)]
+    for s in (-1, 1):                                                     # stiffens the back wall above the cradle
+        b += side([(D - 22, 180), (D - 1, 180), (D - 1, 274), (D - 5, 274), (D - 8, 200)], *sorted((s * CH, s * (CH + 3))))
+    # Nobody sees the back or the floor, so they are mostly holes. Every opening in the wall has a steep roof, to print without supports.
+    edge = CrossSection.square((2 * 82, 272 - 36)).translate((-82, 36))
+    back = lattice(edge, 41, 56, 6.5) - CrossSection.square((17, 36)).translate((-8.5, 211)) + CrossSection.batch_boolean([stadium(50, 8.5, 90).translate((s * 104, z)) for s in (-1, 1) for z in (50, 109, 168, 227)], OpType.Add)
+    cut = [Manifold.extrude(back, 12).rotate((90, 0, 0)).translate((0, D + 5, 0))]
+    floor = [CrossSection.square((44, 78), True).offset(4, circular_segments=32).translate((u, 75)) for u in (-58, 0, 58)] + [stadium(80, 8, 90).translate((s * 104, 75)) for s in (-1, 1)]
+    cut.append(Manifold.extrude(CrossSection.batch_boolean(floor, OpType.Add), FL + 2).translate((0, 0, -1)))
     cut.append(Manifold.extrude(stadium(26, 8).translate((0, 20)), 12).rotate((90, 0, 0)).translate((0, D + 5, 0)))       # cables out
     return {TAN: b - union(cut)}
 
@@ -551,7 +572,7 @@ def write_project(pl, path):
             files[f"3D/Objects/object_{k}.model"] = mesh
             objs += f'<object id="{oid}" p:UUID="{oid:08x}-61cb-4c03-9d28-80fed5dfa1dc" type="model"><components>{comp}</components></object>'
             items += f'<item objectid="{oid}" p:UUID="{oid:08x}-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 {ox + mid[0]:.4f} {oy + mid[1]:.4f} 0" printable="1"/>'
-            extra = meta("sparse_infill_density", "100%") if name == "lens" else ""
+            extra = {"lens": meta("sparse_infill_density", "100%"), "base": meta("sparse_infill_density", "10%")}.get(name, "")
             conf += f'<object id="{oid}">' + meta("name", name) + meta("extruder", min(part)) + extra + pconf + "</object>"
             plate_conf += "<model_instance>" + meta("object_id", oid) + meta("instance_id", 0) + meta("identify_id", 100 + oid) + "</model_instance>"
         plate_conf += "</plate>"

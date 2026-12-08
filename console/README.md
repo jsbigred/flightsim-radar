@@ -1,7 +1,7 @@
 # The console
 
 A radar display for a bare 9th-gen iPad (7th and 8th gen share the body), modelled on the FAA FA-8968 display from the ASR-7 airport radar.
-248 mm wide, 235 mm deep with the shelf, 302 mm tall.
+248 mm wide, 235 mm deep with the shelf, 301 mm tall.
 
 | File | What it is |
 |---|---|
@@ -14,13 +14,13 @@ A radar display for a bare 9th-gen iPad (7th and 8th gen share the body), modell
 
 | Plate | What's on it | Time | Filament |
 |---|---|---|---|
-| 1 | Hood: face, sides and top | 7.7 h | 396 g |
-| 2 | Base: shelf, back and iPad stand | 10.5 h | 565 g |
+| 1 | Hood: face, sides and top | 6.9 h | 349 g |
+| 2 | Base: shelf, back and iPad stand | 9.4 h | 380 g |
 | 3 | Rings, knobs, switches, handles, lamp | 5.7 h | 102 g |
 
 ![The three plates](../pictures/print-plates.png)
 
-Colors: tan, black, yellow, red, white, and clear PETG for the lamp. No supports. Times and weights are Bambu Studio's estimates.
+Colors: tan, black, yellow, red, white, and clear PETG for the lamp. No supports. It takes about 730 g of tan, so one 1 kg roll is enough: the back, floor and iPad stand are mostly open to save filament. Times and weights are Bambu Studio's estimates.
 
 ## Assemble
 
