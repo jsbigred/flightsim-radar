@@ -26,7 +26,7 @@ USING IT
     VIEW    middle of the scope (your plane, or the main airport nearby), rings, sweep, glass shine, sound, color,
             dimmer
     MAP     land and sea, rivers, highways, cities, state lines, airports, runways with their approach paths, and US
-            airspace (classes B, C, D)
+            airspace (classes B, C, D). MAP STYLE (COLOR MAP in the quick menu) swaps the radar for a flat colored map
     PLANES  little planes or radar bars, color by height (orange low, green middle, blue and purple high), labels,
             trails, course lines, close calls (marks planes too near each other), military planes, and a height filter
     SETUP   line up the circle, flip the picture

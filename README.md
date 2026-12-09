@@ -8,9 +8,9 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|
 | ![Hood off](pictures/hood-off.png) | ![Home knob out](pictures/home-knob-out.png) | ![Controls](pictures/controls.png) |
 
-| Live traffic over New York | Quick menu | Changing the color |
-|---|---|---|
-| ![New York](pictures/radar-new-york.jpg) | ![Quick menu](pictures/radar-quick-menu.jpg) | ![Quick menu colors](pictures/radar-quick-colors.jpg) |
+| Live traffic over New York | The color map | Quick menu | Changing the color |
+|---|---|---|---|
+| ![New York](pictures/radar-new-york.jpg) | ![Color map](pictures/radar-color-map.jpg) | ![Quick menu](pictures/radar-quick-menu.jpg) | ![Quick menu colors](pictures/radar-quick-colors.jpg) |
 
 | Following one flight | Centered on an airport, in amber | Search |
 |---|---|---|
@@ -49,6 +49,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
 - **Quick menu** that fans up the right edge of the scope, so you can change anything and watch it happen
 - **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
+- **Radar or color map**: the glowing scope with its sweep, or a flat map with blue water, green land and orange highways
 - **Planes as little planes or as radar bars.** Nine shapes, from jumbo jets to helicopters, and they can be colored by height
 - **Center on** your plane or on the nearest big airport, like a tower's scope
 - **Seven colors**: green, yellow, amber, red, blue, purple, white

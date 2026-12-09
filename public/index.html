@@ -49,7 +49,7 @@
   #quick .item { background: var(--glass); color: var(--soft); }
   #quick .item.set { background: var(--lit); color: #fff; }
   #quick .item::before { content: ''; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); margin-right: auto; flex: none; }   /* a little lamp: lit when on */
-  #quick .item.set::before { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
+  #quick .item.set::before { background: var(--lamp); box-shadow: 0 0 8px 2px var(--lamp); }
   #quick .step { width: 44px; height: 44px; }
   #quick p { position: absolute; margin: 0; transform: translate(-50%, -50%); width: 150px; height: 44px; border-radius: 22px; background: var(--solid); font: 600 13px/44px var(--mono); text-align: center; white-space: nowrap; }
   /* Opening: the icons swing up the circle from the button, then their switches slide out. Closing runs it backwards.
@@ -66,7 +66,7 @@
   #tune.set svg { rotate: 180deg; }
   .panel button.set { background: var(--edge); color: #fff; }
   .panel .swatch { border-radius: 50%; border: 3px solid #000; }
-  .panel .swatch.picked { box-shadow: 0 0 0 3px #fff; }
+  .panel .swatch.picked { box-shadow: 0 0 0 3px var(--ring); }
   .page { position: absolute; inset: 0; display: none; pointer-events: none; }   /* it lies over the tabs */
   .page button { pointer-events: auto; }
   .page.on { display: block; }
@@ -122,19 +122,26 @@ const COLORS = { GREEN: [140, 100, 65], YELLOW: [56, 100, 62], AMBER: [38, 100, 
 const color = {}, bloom = document.createElement('canvas');   // bloom: the glow round a fresh echo
 function paint(name) {
   const [h, s, l] = COLORS[name], hsl = (k, light, hue = h) => `hsl(${hue},${s * k}%,${light}%)`, css = document.documentElement.style;
-  Object.assign(color, { ink: `${h},${s}%,${l}%`, map: `${h + 20},${s * .5}%,60%`, land: [hsl(.6, 10.5), hsl(.6, 6)], water: [hsl(.8, 4.5, h + 34), hsl(.8, 2, h + 34)], wet: `${h + 34},${s * .6}%,58%`, road: `${h - 8},${s * .34}%,60%`, town: `${h},${s * .3}%,80%`, glow: hsl(.7, 7), edge: hsl(.7, 2.5), back: `${h},${s}%,5%`, alarm: name === 'RED' ? '#fff' : '#ff5a46' });
+  Object.assign(color, { ink: `${h},${s}%,${l}%`, map: `${h + 20},${s * .5}%,60%`, land: [hsl(.6, 10.5), hsl(.6, 6)], water: [hsl(.8, 4.5, h + 34), hsl(.8, 2, h + 34)], wet: `${h + 34},${s * .6}%,58%`, road: `${h - 8},${s * .34}%,60%`, town: `${h},${s * .3}%,80%`, glow: hsl(.7, 7), edge: hsl(.7, 2.5), back: `${h},${s}%,5%`, alarm: name === 'RED' ? '#fff' : '#ff5a46', rim: `hsla(${h},${s}%,5%,.85)`, pick: '#fff', mine: '#f2fff6', cross: '#e8fff0' });
+  if (saved.flat) {                                 // the color map: dark writing on light, and COLOR only tints the buttons
+    const land = 'hsl(88,36%,80%)', sea = 'hsl(203,62%,76%)';
+    Object.assign(color, { ink: '215,45%,17%', map: '275,32%,42%', land: [land, land], water: [sea, sea], wet: '205,55%,45%', road: '28,90%,46%', town: '215,45%,13%', glow: land, edge: land, back: '210,40%,98%',
+      alarm: '#d11507', rim: 'hsla(215,50%,12%,.9)', pick: '#e6007a', mine: '#e6007a', cross: '#14213d' });
+  }
   bloom.width = bloom.height = 64;
   const b = bloom.getContext('2d'), soft = b.createRadialGradient(32, 32, 2, 32, 32, 32);
   soft.addColorStop(0, `hsla(${color.ink},.55)`); soft.addColorStop(.35, `hsla(${color.ink},.16)`); soft.addColorStop(1, `hsla(${color.ink},0)`);
   b.fillStyle = soft; b.fillRect(0, 0, 64, 64);
-  for (const [k, v] of Object.entries({ halo: `hsla(${color.ink},.13)`, green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)`, solid: `hsla(${color.back},.93)`, lit: `hsla(${h},${s * .6}%,22%,.72)` })) css.setProperty('--' + k, v);
+  const look = { halo: `hsla(${color.ink},.13)`, green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)`, solid: `hsla(${color.back},.93)`, lit: `hsla(${h},${s * .6}%,22%,.72)`, ring: '#fff', lamp: hsl(1, l) };
+  if (saved.flat) Object.assign(look, { halo: `hsla(${h},${s}%,30%,.1)`, green: 'hsl(215,45%,17%)', edge: hsl(.6, 36), soft: 'hsl(215,22%,36%)', hint: 'hsl(215,15%,55%)', panel: 'hsl(210,30%,95%)', glass: `hsla(${color.back},.88)`, lit: `hsla(${h},${s * .6}%,34%,.92)`, ring: '#14213d', lamp: '#fff' });
+  for (const [k, v] of Object.entries(look)) css.setProperty('--' + k, v);
 }
-const rgba = (a) => `hsla(${color.ink},${a})`;
+const rgba = (a) => `hsla(${color.ink},${a})`, sweeping = () => saved.sweep && !saved.flat;
 const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 
 // --- settings, kept on each iPad ---
 const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false,
-  tower: false, color: 'GREEN', rings: true, sweep: true, glass: true, sound: false, coast: true, rivers: true, roads: true, cities: true, states: true, airports: true, runways: true, airspace: false,
+  flat: false, tower: false, color: 'GREEN', rings: true, sweep: true, glass: true, sound: false, coast: true, rivers: true, roads: true, cities: true, states: true, airports: true, runways: true, airspace: false,
   icons: true, tint: false, labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
 let saved = { ...DEFAULTS };
 try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
@@ -155,7 +162,7 @@ function layout() {
   canvas.width = canvas.height = Math.round(W * dpr);
   const here = `width:${W}px;height:${W}px;left:${cx - R}px;top:${cy - R}px`;
   canvas.style.cssText = here;
-  $('glass').style.cssText = here + (saved.glass ? '' : ';display:none');
+  $('glass').style.cssText = here + (saved.glass && !saved.flat ? '' : ';display:none');
   scope.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
   sheet.width = sheet.height = Math.round((W + 2 * EDGE) * dpr);
   chart.setTransform(dpr, 0, 0, dpr, (R + EDGE) * dpr, (R + EDGE) * dpr);
@@ -469,7 +476,7 @@ function drawScale() {
 }
 
 function drawSweep(deg) {
-  if (!saved.sweep) return;
+  if (!sweeping()) return;
   if (g.createConicGradient) {                      // fading wedge behind the beam
     const c = g.createConicGradient(rad(deg - 90), 0, 0);
     for (const [at, a] of [[0, 0], [.7, 0], [.85, .04], [.94, .12], [.985, .22], [1, .36]]) c.addColorStop(at, rgba(a));
@@ -484,13 +491,13 @@ function drawSweep(deg) {
 
 function drawOwn() {
   const [x, y] = xy(mine.pos.lat, mine.pos.lon), f = target();
-  if (f) { const at = planes.get(focus).pos, [fx, fy] = xy(at.lat, at.lon); g.drawImage(bloom, fx - 46, fy - 46, 92, 92); marker(f, fx, fy, 1.75); }
-  else if (own.fixed || mid !== own) { const [a, b] = xy(mid.lat, mid.lon); g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(a - 7, b); g.lineTo(a + 7, b); g.moveTo(a, b - 7); g.lineTo(a, b + 7); g.stroke(); }
+  if (f) { const at = planes.get(focus).pos, [fx, fy] = xy(at.lat, at.lon); if (!saved.flat) g.drawImage(bloom, fx - 46, fy - 46, 92, 92); marker(f, fx, fy, 1.75); }
+  else if (own.fixed || mid !== own) { const [a, b] = xy(mid.lat, mid.lon); g.strokeStyle = color.cross; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(a - 7, b); g.lineTo(a + 7, b); g.moveTo(a, b - 7); g.lineTo(a, b + 7); g.stroke(); }
   if (own.fixed || Math.hypot(x, y) > P - 14) return;
   if (mid !== own) text('YOU', x, y + 26, 13, 1, 600);
   marker(own, x, y, 1.35);
 }
-const marker = (p, x, y, size) => { if (saved.icons) icon(p, x, y, size, '#f2fff6'); else planeShape(x, y, p.hdg || 0); };
+const marker = (p, x, y, size) => { if (saved.icons) icon(p, x, y, size, color.mine); else planeShape(x, y, p.hdg || 0); };
 
 // --- plane icons, seen from above, nose up: half an outline from nose to tail, then any extra boxes (engines, propellers) ---
 const PICTURES = {
@@ -514,7 +521,7 @@ for (const p of Object.values(PICTURES)) {
 function icon(p, x, y, size, style) {
   const kind = Object.hasOwn(PICTURES, p.kind) ? p.kind : p.gs > 220 ? 'jet' : 'prop', [own, , , path] = PICTURES[kind];
   g.save(); g.translate(x, y); g.rotate(rad((p.hdg || 0) - turn())); g.scale(size * own, size * own);
-  g.lineJoin = 'round'; g.lineWidth = 2.6; g.strokeStyle = `hsla(${color.back},.85)`; g.stroke(path);
+  g.lineJoin = 'round'; g.lineWidth = 2.6; g.strokeStyle = color.rim; g.stroke(path);
   g.fillStyle = style; g.fill(path);
   if (kind === 'heli') { g.translate(0, -3); g.rotate(performance.now() / 70); g.lineWidth = 1.2; g.strokeStyle = style; g.beginPath(); g.moveTo(-10, 0); g.lineTo(10, 0); g.moveTo(0, -10); g.lineTo(0, 10); g.stroke(); }
   g.restore();
@@ -523,13 +530,13 @@ const HEIGHTS = [[0, 14], [4000, 40], [12000, 95], [22000, 170], [32000, 215], [
 function ink(p, a) {
   if (!saved.tint) return rgba(a);
   const i = Math.max(1, HEIGHTS.findIndex(([h]) => p.alt < h)), [h0, c0] = HEIGHTS[p.alt >= 42000 ? 4 : i - 1], [h1, c1] = HEIGHTS[p.alt >= 42000 ? 5 : i];
-  return `hsla(${c0 + (c1 - c0) * Math.max(0, Math.min(1, (p.alt - h0) / (h1 - h0)))},95%,64%,${a})`;
+  return `hsla(${c0 + (c1 - c0) * Math.max(0, Math.min(1, (p.alt - h0) / (h1 - h0)))},95%,${saved.flat && !saved.icons ? 40 : 64}%,${a})`;
 }
 function planeShape(x, y, hdg) {
   g.save();
   g.translate(x, y);
   g.rotate(rad(hdg - turn()));
-  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath();
+  g.strokeStyle = color.cross; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath();
   { g.moveTo(0, -11); g.lineTo(0, 10); g.moveTo(-10, -1); g.lineTo(10, -1); g.moveTo(-5, 9); g.lineTo(5, 9); }
   g.stroke(); g.restore();
 }
@@ -555,8 +562,8 @@ function drawPlanes(t) {
     if (!k.shown || !k.pos || !passes(k.shown)) continue;
     const [x, y] = xy(spot(k).lat, spot(k).lon), r = Math.hypot(x, y);
     if (r > P - 6) continue;
-    const fresh = saved.sweep ? Math.max(0, 1 - (t - k.shownAt) / SWEEP) : .5;
-    list.push({ id, k, x, y, r, fresh, a: saved.icons ? .62 + .38 * fresh : saved.sweep ? .35 + .65 * fresh : .9, alarm: k.shown.em || '' });
+    const fresh = sweeping() ? Math.max(0, 1 - (t - k.shownAt) / SWEEP) : .5;
+    list.push({ id, k, x, y, r, fresh, a: saved.icons ? .62 + .38 * fresh : sweeping() ? .35 + .65 * fresh : .9, alarm: k.shown.em || '' });
   }
   if (saved.close) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {   // CA: conflict alert
     const p = list[i].k.shown, q = list[j].k.shown;
@@ -586,13 +593,13 @@ function drawPlanes(t) {
     const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / zoom);   // line = where it will be in a minute
     if (saved.course) { g.strokeStyle = ink(p, a * (saved.icons ? .45 : .8)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
     if (q.fresh > .72) { g.globalAlpha = (q.fresh - .72) * 3; g.drawImage(bloom, x - 26, y - 26, 52, 52); g.globalAlpha = 1; }   // glows as the beam passes
-    const paintIt = q.alarm ? color.alarm : sel ? '#fff' : ink(p, a);
+    const paintIt = q.alarm ? color.alarm : sel ? color.pick : saved.flat && saved.icons && !saved.tint ? '#ffc21a' : ink(p, a);
     if (saved.icons) icon(p, x, y, small * (sel ? 1.2 : 1), paintIt); else slash(x, y, 8, 5, paintIt);
     if (q.alarm) ripple(x, y, (t % 1500) / 1500, color.alarm, 34);
     if (sel) {
       const since = t - lockAt;
-      corners(x, y, (saved.icons ? 17 : 13) + 26 * Math.max(0, 1 - since / 260) ** 3, '#fff');
-      if (since < 700) ripple(x, y, Math.max(0, since) / 700, '#fff', 46);
+      corners(x, y, (saved.icons ? 17 : 13) + 26 * Math.max(0, 1 - since / 260) ** 3, color.pick);
+      if (since < 700) ripple(x, y, Math.max(0, since) / 700, color.pick, 46);
     }
     if (mil) { g.strokeStyle = rgba(.9); g.lineWidth = 1.5; g.beginPath(); const m = saved.icons ? 17 : 13; g.moveTo(x, y - m); g.lineTo(x + m, y); g.lineTo(x, y + m); g.lineTo(x - m, y); g.closePath(); g.stroke(); }
     if ((labels >= 30 || !saved.labels) && !sel && !q.alarm) continue;
@@ -707,9 +714,9 @@ function frame(t) {
         continue;
       }
       const b = bearing(...xy(k.now.lat, k.now.lon));
-      if (!saved.sweep || id === focus ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
+      if (!sweeping() || id === focus ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
         if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); while (k.trail.length > (id === focus ? 120 : saved.icons ? 9 : 5)) k.trail.shift(); }
-        if (id === selected && saved.sweep) beep(1150, 110, .035, 'sine', 1000);
+        if (id === selected && sweeping()) beep(1150, 110, .035, 'sine', 1000);
         k.shown = k.now; k.shownAt = t;
       }
     }
@@ -753,10 +760,11 @@ const PAGES = ['VIEW', 'MAP', 'PLANES', 'SETUP'].map((name, i) => {
 const showPage = (n) => PAGES.forEach(({ tab, page }, i) => { tab.classList.toggle('set', i === n); page.classList.toggle('on', i === n); });
 key('CLOSE', 0, 278, 180, () => $('menu').classList.remove('on'));
 const refresh = [];                                 // redraws every switch from the settings
+const beamOnly = (k) => saved.flat && (k === 'sweep' || k === 'glass');   // radar effects the color map doesn't have
 const flick = (k) => () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); };
 const toggle = (name, k, x, y, words = ['OFF', 'ON'], w = 260) => {
   const b = key('', x, y, w, flick(k));
-  refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
+  refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.disabled = beamOnly(k); b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
 };
 
 panel = PAGES[0].page;
@@ -778,6 +786,7 @@ key('DIMMER', -75, 188, 140, dim(.2)); key('BRIGHTER', 75, 188, 140, dim(-.2));
 
 panel = PAGES[1].page;
 label('SHOW ON THE MAP', -150);
+toggle('MAP STYLE', 'flat', 0, 154, ['RADAR', 'COLOR']);
 toggle('LAND AND SEA', 'coast', -136, -100); toggle('RIVERS', 'rivers', 136, -100);
 toggle('ROADS', 'roads', -136, -38); toggle('CITIES', 'cities', 136, -38);
 toggle('STATE LINES', 'states', -136, 24); toggle('AIRSPACE', 'airspace', 136, 24);
@@ -845,6 +854,7 @@ $('menuOpen').onclick = () => $('menu').classList.add('on');
 const TURN = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', JET = 'M12 2.5c.9 0 1.4 1 1.4 2.4v4.3l7.1 4.6v2l-7.1-2.2v4.2l2.2 1.7v1.6L12 20.2l-3.6.9v-1.6l2.2-1.7v-4.2l-7.1 2.2v-2l7.1-4.6V4.9c0-1.4.5-2.4 1.4-2.4z';
 const GROUPS = [   // going up: name, picture, what's in it (top to bottom): setting, name, picture
   ['MAP', 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15', [
+    ['flat', 'COLOR MAP', TURN + 'M3 12h18M12 3c-5.5 5.5-5.5 12.5 0 18M12 3c5.5 5.5 5.5 12.5 0 18'],
     ['coast', 'LAND AND SEA', 'M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5S16 18 18 18s2-1.5 4-1.5M3.5 12L9 5l3.5 4.5L15 6.5l5.5 5.5'],
     ['rivers', 'RIVERS', 'M8.5 3c-4 4 6 5 2 9s-5 5-1 9M15.5 3c-4 4 6 5 2 9s-5 5-1 9'],
     ['roads', 'ROADS', 'M8 3L4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3'],
@@ -899,7 +909,7 @@ const FANS = GROUPS.map(([name, d, items], i) => {
   arm.style.setProperty('--away', swing + 'deg'); tab.style.setProperty('--back', -swing + 'deg');
   panel = fan;
   items.forEach(([k, word, pic, cls], n) => {
-    const y = (n - (items.length - 1) / 2) * 50, x = Math.sqrt(297 ** 2 - y * y);   // the right end of each one follows the circle
+    const y = (n - (items.length - 1) / 2) * Math.min(50, 376 / (items.length - 1)), x = Math.sqrt(297 ** 2 - y * y);   // the right end of each one follows the circle
     if (STEPS[k]) {
       const [what, less, more, say] = STEPS[k], p = document.createElement('p');
       for (const [sign, dx, act, way] of [['\u2212', -50, less, 'lower'], ['+', 0, more, 'higher']]) key(sign, x + dx, y, 0, act, 'step').setAttribute('aria-label', `${what} ${way}`);
@@ -911,7 +921,7 @@ const FANS = GROUPS.map(([name, d, items], i) => {
       const hue = k === 'color' && COLORS[word], b = key(word, x - 59, y, 0, hue ? () => { saved.color = word; save(); } : flick(k), hue ? 'item hue' : 'item'), pict = glyph(pic, cls);
       if (hue) { pict.firstChild.setAttribute('fill', `hsl(${hue[0]},${hue[1]}%,${hue[2] - 10}%)`); pict.firstChild.setAttribute('stroke', 'none'); }
       b.append(pict);
-      refresh.push(() => { const on = hue ? saved.color === word : saved[k]; b.classList.toggle('set', on); b.setAttribute('aria-pressed', on); });
+      refresh.push(() => { const on = hue ? saved.color === word : saved[k]; b.disabled = beamOnly(k); b.classList.toggle('set', on); b.setAttribute('aria-pressed', on); });
       boxes.push([x - 140, y - 22, 162, 44]);
     }
     for (const c of fan.children) if (!c.style.getPropertyValue('--in')) { c.style.setProperty('--in', (items.length - 1 - n) * 28 + 'ms'); c.style.setProperty('--out', n * 13 + 'ms'); }
