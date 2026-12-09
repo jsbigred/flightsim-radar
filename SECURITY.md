@@ -7,7 +7,7 @@ For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.
 | | |
 |---|---|
 | Listens on | Windows: TCP 8080, IPv4 only, plain HTTP, no login. Mac: TCP 8765 on 127.0.0.1 only, so nobody else on the network can reach it unless you change `onlyThisComputer` in `config.json` |
-| Talks to | `api.adsb.lol` over HTTPS for real planes (it sends the map position you picked, or the flight you searched for or are following), `vrs-standing-data.adsb.lol` over HTTPS for an airline flight's route when you focus on a real plane (it sends the flight number), and the sim on the same PC. Nothing else: no accounts, no tracking, no updates |
+| Talks to | `opendata.adsb.fi`, or `api.adsb.lol` when that can't answer, over HTTPS for real planes (it sends the map position you picked, or the flight you searched for or are following), `mesonet.agron.iastate.edu` for rain (it sends which map squares are in view), `aviationweather.gov` for airport weather (it sends the airport's code), `data.vatsim.net` only while VATSIM is turned on (it sends nothing about you), all over HTTPS, `vrs-standing-data.adsb.lol` over HTTPS for an airline flight's route when you focus on a real plane (it sends the flight number), and the sim on the same PC. Nothing else: no accounts, no tracking, no updates |
 | Writes | `config.json` next to the exe, and nothing else |
 | Needs | No admin rights, no installer, no service. Nothing starts with Windows unless you set that up |
 | Sim access | Reads plane positions only. It never sends the sim commands |

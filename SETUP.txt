@@ -20,16 +20,20 @@ USING IT
 - Start a flight and the radar switches to it by itself. With no flight running it shows real planes.
 - The power button blanks the screen and puts out the lamp. Tap anywhere to turn it back on. (Only the iPad's own
   button can switch the iPad off.)
-- The button right of the power button opens the quick menu up the right side: MAP, PLANES, HEIGHT, VIEW and COLOR.
-  The radar stays in view while you switch things on and off. Tap the button again to put it away.
+- The button right of the power button opens the quick menu up the right side: MAP, PLANES, WEATHER, HEIGHT,
+  VIEW and COLOR. The radar stays in view while you switch things on and off. Tap the button again to put it away.
 - MENU has the same settings as four pages, plus SETUP:
     VIEW    middle of the scope (your plane, or the main airport nearby), rings, sweep, glass shine, sound, color,
             dimmer
     MAP     land and sea, rivers, highways, cities, state lines, airports, runways with their approach paths, and US
-            airspace (classes B, C, D). MAP STYLE (COLOR MAP in the quick menu) swaps the radar for a flat colored map
-    PLANES  little planes or radar bars, color by height (orange low, green middle, blue and purple high), labels,
-            trails, course lines, close calls (marks planes too near each other), military planes, and a height filter
+            airspace (classes B, C, D). MAP STYLE (COLOR MAP in the quick menu) swaps the radar for a flat colored map.
+            RAIN shows rain in the lower 48 states. AIRPORT WEATHER shows the wind, visibility and pressure at the
+            nearest big airport
+    PLANES  real life or VATSIM (people flying online), planes on the ground, little planes or radar bars,
+            color by height (orange low, green middle, blue and purple high), labels, trails,
+            course lines, close calls (marks planes too near each other), military planes, and a height filter
     SETUP   line up the circle, flip the picture
+- Real planes come from the volunteers of adsb.fi (https://adsb.fi), or adsb.lol when that can't answer.
 - A real plane sending a distress code turns red: EM emergency, RF radio failure, HJ hijack.
 - - and + change the distance shown. So does pinching, or a mouse wheel. NORTH UP and HEAD UP turn the picture.
 - SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. Type a flight

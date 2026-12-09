@@ -1,6 +1,6 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
 const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
-const sources = require('./sources.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf } = require('./planes.js'), { prepare, nearby } = require('./map.js');
+const sources = require('./sources.js'), online = require('./online.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf } = require('./planes.js'), { prepare, nearby } = require('./map.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
 
@@ -43,13 +43,13 @@ const MAX_SCREENS = 8;
 
 // Body of a "follow" request: {id} of a plane on the scope, {id: null} to stop, or {flight} to find one by its number. Throws if it isn't one.
 function parseFollow(body) {
-  const { id, flight } = JSON.parse(body);
-  if (id === null || (typeof id === 'string' && /^~?[0-9a-z]{1,8}$/i.test(id))) return { id };
-  if (typeof flight === 'string' && flightCall(flight)) return { flight: flightCall(flight) };
+  const { id, flight, vatsim: v } = JSON.parse(body), vatsim = v === true;
+  if (id === null || (typeof id === 'string' && /^~?[0-9a-z]{1,8}$/i.test(id))) return { id, vatsim };
+  if (typeof flight === 'string' && flightCall(flight)) return { flight: flightCall(flight), vatsim };
   throw new Error('bad plane');
 }
 
-function createServer({ map, snapshot, search = () => [], goTo = () => {}, follow = () => {}, details = () => ({}), clients = new Set() }) {
+function createServer({ map, snapshot, search = () => [], goTo = () => {}, follow = () => {}, details = () => ({}), rain = async () => null, weather = async () => null, clients = new Set() }) {
   const pages = { '/': [PAGE, 'text/html; charset=utf-8'], '/icon.png': [asset('icon.png'), 'image/png'] };
   const server = http.createServer({ maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 5000 }, (req, res) => {
     for (const [k, v] of Object.entries(SAFE)) res.setHeader(k, v);
@@ -87,14 +87,28 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
     }
     if (url.pathname === '/plane') {
       const [call, type] = ['call', 'type'].map((k) => (url.searchParams.get(k) || '').slice(0, 10).toUpperCase());
-      Promise.resolve(details(call, type)).then((d) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)), () => res.writeHead(502).end());
+      Promise.resolve(details(call, type, url.searchParams.has('vatsim'))).then((d) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)), () => res.writeHead(502).end());
+      return;
+    }
+    if (url.pathname === '/rain') {                  // a piece of the weather radars' picture
+      const spot = ['z', 'x', 'y'].map((k) => url.searchParams.get(k) || '');
+      if (!spot.every((s) => /^\d{1,3}$/.test(s))) return res.writeHead(400).end();
+      rain(...spot.map(Number)).then((png) => (png ? res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=240' }).end(png) : res.writeHead(404).end()), () => res.writeHead(502).end());
+      return;
+    }
+    if (url.pathname === '/weather') {
+      const id = url.searchParams.get('id') || '';
+      if (!/^[A-Z0-9-]{2,8}$/.test(id)) return res.writeHead(400).end();
+      weather(id, url.searchParams.has('vatsim')).then((d) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)), () => res.writeHead(502).end());
       return;
     }
     if (url.pathname === '/events') {
+      const vatsim = url.searchParams.has('vatsim');
       if (clients.size >= MAX_SCREENS) return res.writeHead(503).end();
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      const send = () => (res.writableLength > 1e6 ? res.destroy() : res.write(`data: ${JSON.stringify(snapshot())}\n\n`));   // a stuck iPad must not pile up data here
+      const send = () => (res.writableLength > 1e6 ? res.destroy() : res.write(`data: ${JSON.stringify(snapshot(vatsim))}\n\n`));   // a stuck iPad must not pile up data here
       const timer = setInterval(send, 1000);
+      res.vatsim = vatsim;
       clients.add(res);
       req.on('close', () => { clearInterval(timer); clients.delete(res); });
       return send();
@@ -111,37 +125,44 @@ function main() {
   const sims = process.platform === 'win32' ? [sources.msfs(), sources.xplane()] : [sources.xplane()];   // Microsoft's sim is Windows only
   const simRunning = () => sims.some((s) => s.get());
   let away = false;   // looking at another place in the middle of a flight
-  const live = sources.live({ place: config.realPlanesNear, wanted: () => clients.size > 0 && (away || !simRunning()) });
+  const live = sources.live({ place: config.realPlanesNear, wanted: () => watched(false) });
+  const vatsim = online.vatsim({ place: config.realPlanesNear, wanted: () => watched(true) });
+  const watched = (v) => (away || !simRunning()) && [...clients].some((c) => c.vatsim === v);
   const goTo = (place) => {
     away = !!place && simRunning();
     if (!place) return;
-    live.goTo(place);
+    live.goTo(place); vatsim.goTo(place);
     config.realPlanesNear = place;
     try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n'); } catch (e) { console.log('Could not remember that place:', e.message); }
   };
-  const follow = async ({ id, flight }) => {
-    if (!flight) return live.follow(id);
-    const found = await live.find(flight);
+  const follow = async ({ id, flight, vatsim: v }) => {
+    const net = v ? vatsim : live;
+    if (!flight) return net.follow(id);
+    const found = await net.find(flight);
     if (found) away = simRunning();   // leave the flight on the scope to go and look at this one
     return found;
   };
   const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), em: p.em, fixed: p.fixed, var: Math.round(p.var || 0),
-    kind: kindOf(p.type) || p.kind || undefined, reg: p.reg || undefined, sq: p.sq || undefined, mil: p.mil || undefined, set: p.set || undefined });
-  let real = false;      // showing real planes, not a sim's
+    kind: kindOf(p.type) || p.kind || undefined, reg: p.reg || undefined, sq: p.sq || undefined, mil: p.mil || undefined, ground: !!p.ground || undefined, set: p.set || undefined });
   const look = makeDetails();
-  const snapshot = () => {
+  const snapshot = (v) => {
     const flying = simRunning();
     if (!flying) away = false;
-    real = false;
-    for (const s of away ? [live] : [...sims, live]) {
+    const net = v ? vatsim : live;
+    for (const s of away ? [net] : [...sims, net]) {
       const d = s.get();
-      real = s === live;
       if (d) return { source: s.name, place: d.place, flying, own: round(d.own), planes: d.planes.map(round) };
     }
     return { source: null, flying, own: null, planes: [] };
   };
   const map = prepare(JSON.parse(asset('map.json')));
-  const server = createServer({ map, snapshot, clients, goTo, follow, details: (call, type) => look(call, type, real && live.has(call)), search: makeSearch(map.cities, map.airports) });
+  const airports = new Map(map.airports.map(([code, lat, lon]) => [code, { code, city: code, lat, lon }]));
+  const details = async (call, type, v) => {
+    const real = !v && (away || !simRunning()) && live.has(call), d = await look(call, type, real), route = v && vatsim.route(call)?.map((c) => airports.get(c));   // nothing is asked about a sim's planes
+    return route && route.every(Boolean) ? { ...d, route } : d;
+  };
+  const report = online.makeWeather(), weather = async (id, v) => ({ ...(await report(id)), atc: v ? vatsim.atc(id) : [] });
+  const server = createServer({ map, snapshot, clients, goTo, follow, details, weather, rain: online.makeRain(), search: makeSearch(map.cities, map.airports) });
   server.on('error', (e) => fatal(e.code === 'EADDRINUSE' ? new Error(`Port ${config.port} is already in use. Is the radar already running? If not, change "port" in config.json.`) : e));
   const alone = config.onlyThisComputer === true;   // the Mac version starts out this way: no iPad, and nobody else on the network can see it
   server.listen(config.port, alone ? '127.0.0.1' : '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet

@@ -12,9 +12,9 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|---|
 | ![New York](pictures/radar-new-york.jpg) | ![Color map](pictures/radar-color-map.jpg) | ![Quick menu](pictures/radar-quick-menu.jpg) | ![Quick menu colors](pictures/radar-quick-colors.jpg) |
 
-| Following one flight | Centered on an airport, in amber | Search |
-|---|---|---|
-| ![Focus mode](pictures/radar-focus.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
+| Rain near Portland | Following one flight | Centered on an airport, in amber | Search |
+|---|---|---|---|
+| ![Rain](pictures/radar-rain.jpg) | ![Focus mode](pictures/radar-focus.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
 
 On a Mac:
 
@@ -44,11 +44,13 @@ The console pictures are computer renderings with a real screenshot placed on th
 ## What it does
 
 - **Microsoft Flight Simulator 2020/2024** through SimConnect, **X-Plane 12.1.1+** through its local web API. It finds whichever is running by itself; nothing to install or set up in the sim
-- **Real planes** from adsb.lol when no sim is flying (500 requests a day, so about 2.7 hours of watching)
+- **Real planes** when no sim is flying, updated every 5 seconds, from [adsb.fi](https://adsb.fi) with adsb.lol as a backup. Parked and taxiing ones too, if you like
+- **VATSIM**: or watch the people flying online, and see which controllers are on at the nearest big airport
+- **Rain** from the US weather radars, and the **wind, visibility and pressure** at the nearest big airport
 - **Focus mode**: tap a plane and follow it. Shows its altitude, climb, speed, track, squawk and autopilot altitude, its type's engines, size, weight, landing speed and wake class, and its airline and route
 - **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
 - **Quick menu** that fans up the right edge of the scope, so you can change anything and watch it happen
-- **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
+- **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), rain, airport weather, planes on the ground, military markers, labels, trails, course lines, close-call warnings, a height filter
 - **Radar or color map**: the glowing scope with its sweep, or a flat map with blue water, green land and orange highways
 - **Planes as little planes or as radar bars.** Nine shapes, from jumbo jets to helicopters, and they can be colored by height
 - **Center on** your plane or on the nearest big airport, like a tower's scope
@@ -77,7 +79,11 @@ Two things are looked up over the internet while it runs:
 
 | What | From | License |
 |---|---|---|
-| Real planes, wherever you're looking | [adsb.lol](https://adsb.lol), volunteers with antennas. Asked every 20 seconds, 500 times a day at most | ODbL |
+| Real planes, wherever you're looking | [adsb.fi](https://adsb.fi), volunteers with antennas. Asked every 5 seconds | Free for personal, non-commercial use |
+| The same, when adsb.fi can't answer | [adsb.lol](https://adsb.lol), more volunteers with antennas. Asked every 20 seconds | ODbL |
+| People flying and controlling online, when VATSIM is turned on | [VATSIM](https://vatsim.net)'s public list. Asked every 15 seconds | [VATSIM's user agreement](https://vatsim.net/docs/policy/user-agreement) |
+| Rain, in the lower 48 states | US weather radars, drawn by the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu) | Public domain |
+| Weather at the nearest big airport | [Aviation Weather Center](https://aviationweather.gov), US government | Public domain |
 | Where an airline flight is going, when you focus on it | [VRS standing data](https://github.com/vradarserver/standing-data), through adsb.lol | CC0 |
 
 With a simulator running, the planes come from the simulator instead.

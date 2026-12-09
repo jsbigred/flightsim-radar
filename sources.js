@@ -1,5 +1,5 @@
 // Where the planes come from. Each source has get() -> {own, planes} or null when it has nothing fresh.
-// Plane: {id, call, type, lat, lon, alt (ft), hdg (deg true), gs (kt), vs (ft/min), em (emergency code)}; planes on the ground are left out.
+// Plane: {id, call, type, lat, lon, alt (ft), hdg (deg true), gs (kt), vs (ft/min), em (emergency code), ground (true if it's on it)}.
 const simconnect = require('node-simconnect');
 
 const STALE = 5000;
@@ -63,7 +63,7 @@ function msfs({ remote, retry = 5000, log = console.log } = {}) {
     const now = Date.now();
     if (!own || now - own.at > STALE || inMenu(own)) return null;
     for (const [id, p] of seen) if (now - p.at > STALE) seen.delete(id);
-    return { own, planes: [...seen.values()].filter((p) => p.id !== own.id && !p.ground) };
+    return { own, planes: [...seen.values()].filter((p) => p.id !== own.id) };
   } };
 }
 
@@ -93,7 +93,7 @@ function xplane({ url = 'http://localhost:8086', retry = 5000, log = console.log
       const own = { id: 0, lat: v.lat, lon: v.lon, alt: v.ele * FT, hdg: v.psi, var: v.psi - v.mag, gs: v.spd * KT, at: Date.now() };
       const planes = v.tLat.map((lat, i) => ({ id: i, lat, lon: v.tLon[i], alt: v.tEle[i] * FT, hdg: v.tPsi[i], gs: v.tSpd[i] * KT,
         vs: v.tVs[i], ground: v.tGnd[i], call: text(v.tId, i), type: text(v.tType, i) }))
-        .filter((p, i) => i > 0 && !inMenu(p) && !p.ground);   // 0 is the user; empty slots sit at 0,0
+        .filter((p, i) => i > 0 && !inMenu(p));   // 0 is the user; empty slots sit at 0,0
       latest = { own, planes };
       setTimeout(loop, 1000);
     } catch {
@@ -116,32 +116,66 @@ const EMERGENCY = { 7500: 'HJ', 7600: 'RF', 7700: 'EM' };   // hijack, radio fai
 const num = (x) => (Number.isFinite(x) ? x : 0), short = (s) => clean(typeof s === 'string' ? s.replace(/\p{C}/gu, '') : '').slice(0, 8);
 const parseLive = (json) => (Array.isArray(json?.ac) ? json.ac.slice(0, 1500) : [])
   .filter((a) => a && typeof a.hex === 'string')
-  .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro))   // alt_baro is "ground" when parked
-  .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: num(a.track), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk],
+  .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && (Number.isFinite(a.alt_baro) || (a.alt_baro === 'ground' && !/^C/.test(a.category))))   // C: trucks and towers
+  .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: num(a.alt_baro), ground: a.alt_baro === 'ground', age: Math.max(0, Math.min(30, num(a.seen_pos))), hdg: num(a.track ?? a.true_heading), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk],
     kind: { A1: 'prop', A3: 'jet', A5: 'heavy', A6: 'fighter', A7: 'heli', B1: 'glider' }[a.category] || '', reg: short(a.r), sq: /^[0-7]{4}$/.test(a.squawk) ? a.squawk : '', mil: !!(num(a.dbFlags) & 1), set: num(a.nav_altitude_mcp) }));   // set: the altitude dialled into the autopilot
 
 // Reads an answer from the internet, but never more than 5 MB of it.
-async function smallJson(r) {
+async function small(r, most = 5e6) {
   const parts = []; let size = 0;
-  for await (const p of r.body) { if ((size += p.length) > 5e6) throw new Error('the feed sent too much'); parts.push(p); }
-  return JSON.parse(Buffer.concat(parts));
+  for await (const p of r.body) { if ((size += p.length) > most) throw new Error('the feed sent too much'); parts.push(p); }
+  return Buffer.concat(parts);
 }
+const smallJson = async (r) => JSON.parse(await small(r));
 
-// Real aircraft from adsb.lol (open data, ODbL). wanted() keeps it quiet unless someone is watching with no sim running.
-function live({ place, wanted, log = console.log }) {   // place: {lat, lon, name}
-  let latest = null, nextAt = 0, failed = false, limited = 0, follow = null, foundAt = 0;   // follow: {id, lat, lon, until}, the plane to keep in the middle of the search area
-  const EVERY = 20000;   // adsb.lol allows 500 requests a day, so about 2.7 hours of watching; planes coast in between
+// Real aircraft from volunteers with antennas. adsb.fi allows a request a second; adsb.lol, 500 a day, so it only stands in when adsb.fi can't answer.
+const FEEDS = [
+  { every: 5000, near: (p) => `https://opendata.adsb.fi/api/v3/lat/${p.lat}/lon/${p.lon}/dist/90`, flight: (call) => 'https://opendata.adsb.fi/api/v2/callsign/' + call },
+  { every: 20000, near: (p) => `https://api.adsb.lol/v2/point/${p.lat}/${p.lon}/90`, flight: (call) => 'https://api.adsb.lol/v2/callsign/' + call },
+];
+function makeAsk(get = fetch, gap = 1100) {
+  const state = FEEDS.map(() => ({ rest: 0, fails: 0 }));   // rest: leave it alone until then
+  let turn = 0;
+  return async (kind, what) => {                     // -> {planes, every}
+    let why = new Error('the feeds are resting'), empty = null;
+    for (const [i, feed] of FEEDS.entries()) {
+      const s = state[i];
+      if (Date.now() < s.rest) continue;
+      const now = Date.now(), mine = Math.max(now, turn);   // one at a time, never faster than they allow
+      turn = mine + gap;
+      if (mine > now) await new Promise((r) => setTimeout(r, mine - now));
+      let pause = Math.min(600, 15 * 2 ** s.fails);
+      try {
+        const r = await get(feed[kind](what), { redirect: 'error', signal: AbortSignal.timeout(8000) });
+        if (r.status === 429) pause = Math.max(60, Number(r.headers.get('retry-after')) || 0);
+        const none = kind === 'flight' && r.status === 404;
+        if (!r.ok && !none) throw new Error('the feed answered ' + r.status);
+        const json = none ? { ac: [] } : await smallJson(r);
+        if (!Array.isArray(json?.ac)) throw new Error('the feed sent something else');
+        const planes = parseLive(json);
+        s.fails = 0;
+        if (kind === 'near' || planes.length) return { planes, every: feed.every };
+        empty = { planes, every: feed.every };       // perhaps the other one can hear it
+      } catch (e) { why = e; s.fails++; s.rest = Date.now() + pause * 1000; }
+    }
+    if (empty) return empty;
+    throw why;
+  };
+}
+// wanted() keeps it quiet unless someone is watching with no sim running.
+function live({ place, wanted, log = console.log, ask = makeAsk() }) {   // place: {lat, lon, name}
+  let latest = null, nextAt = 0, failed = false, busy = false, follow = null, foundAt = 0;   // follow: {id, lat, lon, until}, the plane to keep in the middle of the search area
   setInterval(async () => {
     if (follow && Date.now() > follow.until) follow = null;   // nobody is watching it any more
-    if (!wanted() || Date.now() < Math.max(nextAt, limited)) return;
-    nextAt = Date.now() + EVERY;
-    const asked = place, chased = follow, at = chased || place;
+    if (!wanted() || busy || Date.now() < nextAt) return;
+    busy = true;
+    nextAt = Date.now() + 5000;
+    const began = Date.now(), asked = place, chased = follow;
     try {
-      const r = await fetch(`https://api.adsb.lol/v2/point/${at.lat}/${at.lon}/90`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
-      if (r.status === 429) limited = Date.now() + 1000 * Math.max(60, Number(r.headers.get('retry-after')) || 0);
-      if (!r.ok) throw new Error('the feed answered ' + r.status);
-      const planes = parseLive(await smallJson(r));
-      if (asked !== place || chased !== follow) return;   // someone searched for another place or plane meanwhile
+      const { planes, every } = await ask('near', chased || place);
+      busy = false;
+      if (asked !== place || chased !== follow) return void (nextAt = 0);   // someone searched for another place or plane meanwhile
+      nextAt = began + every;
       const prey = chased && planes.find((p) => p.id === chased.id);
       if (prey) Object.assign(chased, { lat: prey.lat, lon: prey.lon });
       latest = { planes, at: Date.now() };
@@ -149,10 +183,10 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
     } catch (e) {
       if (!failed) log('Could not get real planes:', e.message);
       failed = true;
-      if (!latest) nextAt = Date.now() + 4000;   // nothing on the scope yet, so try again soon
     }
+    busy = false;
   }, 1000);
-  const soon = () => { nextAt = Math.min(nextAt, Date.now() + 2000); }, WATCH = 60000;
+  const soon = () => { nextAt = Math.min(nextAt, Date.now() + 1000); }, WATCH = 60000;
   return { name: 'REAL PLANES', goTo(p) { place = p; latest = follow = null; soon(); },
   has: (call) => !!latest && latest.planes.some((p) => p.call === call),
   follow(id) {   // the page repeats this while it's following
@@ -163,11 +197,9 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
     soon();
   },
   async find(call) {   // a flight anywhere in the world -> its id, or null if it isn't in the air
-    if (Date.now() < Math.max(limited, foundAt + 1500)) throw new Error('too soon');
+    if (Date.now() < foundAt + 1500) throw new Error('too soon');
     foundAt = Date.now();
-    const r = await fetch('https://api.adsb.lol/v2/callsign/' + call, { redirect: 'error', signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error('the feed answered ' + r.status);
-    const [p] = parseLive(await smallJson(r));
+    const { planes } = await ask('flight', call), p = planes.find((q) => !q.ground) || planes[0];
     if (!p) return null;
     follow = { id: p.id, lat: p.lat, lon: p.lon, until: Date.now() + WATCH };
     latest = { planes: [p], at: Date.now() };
@@ -180,8 +212,8 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
     const old = age > 90000;
     if (failed && (!latest || old)) return null;
     return { place: place.name, own: { lat: place.lat, lon: place.lon, hdg: 0, alt: 0, gs: 0, fixed: true },
-      planes: latest && !old ? latest.planes.map((p) => coast(p, age / 1000)) : [] };
+      planes: latest && !old ? latest.planes.map((p) => coast(p, age / 1000 + p.age)) : [] };
   } };
 }
 
-module.exports = { msfs, xplane, live, coast, parseLive, cleanType, smallJson };
+module.exports = { msfs, xplane, live, makeAsk, coast, parseLive, cleanType, small, smallJson, short, num, EMERGENCY };

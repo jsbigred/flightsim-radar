@@ -1,6 +1,6 @@
 // Stand-in simulators: a fake SimConnect server and a fake X-Plane web API. Run: npm test
 const test = require('node:test'), assert = require('node:assert'), net = require('node:net'), http = require('node:http');
-const sources = require('./sources.js');
+const sources = require('./sources.js'), online = require('./online.js');
 const { createServer, isHome, isOurs } = require('./server.js'), { nearby, clip } = require('./map.js'), { makeDetails, flightCall, kindOf } = require('./planes.js');
 const { makeSearch } = require('./places.js');
 
@@ -52,7 +52,7 @@ test('Microsoft Flight Simulator: own plane, traffic, ground and menu filtering,
   const d = await until(() => src.get()?.planes.length && src.get());
   assert.equal(d.own.lat, 40.5);
   assert.equal(d.own.var, -13);                                                       // 13 degrees west
-  assert.deepEqual(d.planes.map((p) => [p.id, p.call, p.type, p.alt, p.hdg, p.gs, p.vs]), [[7, 'DELTA1173', 'A320', 9000, 180, 250, -1200]]);
+  assert.deepEqual(d.planes.map((p) => [p.id, p.call, p.type, p.alt, p.hdg, p.gs, p.vs, !!p.ground]), [[7, 'DELTA1173', 'A320', 9000, 180, 250, -1200, false], [8, 'N2GND', 'B738', 13, 0, 0, 0, true]]);
   state.own = [0.0004, 0.014, 0, 0, 0, 0, 1, 0];
   await until(() => src.get() === null);                                              // main menu
   state.own = [41, -73, 5000, 90, 120, 0, 0, 103];
@@ -82,17 +82,59 @@ test('X-Plane: own plane, traffic, and recovery when ids change', async () => {
   const d = await until(() => src.get());
   assert.equal(Math.round(d.own.alt), 3281);
   assert.equal(d.own.var, 15);
-  assert.deepEqual(d.planes.map((p) => [p.call, p.type, Math.round(p.alt), p.hdg, Math.round(p.gs), p.vs]), [['ASA12', 'B738', 6562, 270, 389, 500]]);
+  assert.deepEqual(d.planes.map((p) => [p.call, p.type, Math.round(p.alt), p.hdg, Math.round(p.gs), p.vs, !!p.ground]), [['ASA12', 'B738', 6562, 270, 389, 500, false], ['GND', 'A320', 328, 0, 0, 0, true]]);
   base = 900; vals[P + 'latitude'] = 48;                                             // new X-Plane session, new ids
   await until(() => src.get()?.own.lat === 48);
   srv.closeAllConnections(); srv.close();
 });
 
-test('real planes: parked and position-less aircraft dropped, coasting goes the right way', () => {
-  const got = sources.parseLive({ ac: [{ hex: 'a', flight: 'DAL1 ', t: 'B712', lat: 33, lon: -84, alt_baro: 5000, gs: 360, track: 90, squawk: '7700' }, { hex: 'b', lat: 33, lon: -84, alt_baro: 'ground' }, { hex: 'c', alt_baro: 100 }] });
-  assert.deepEqual(got.map((p) => [p.id, p.call, p.em]), [['a', 'DAL1', 'EM']]);
+test('real planes: position-less aircraft and airport trucks dropped, coasting goes the right way', () => {
+  const got = sources.parseLive({ ac: [{ hex: 'a', flight: 'DAL1 ', t: 'B712', lat: 33, lon: -84, alt_baro: 5000, gs: 360, track: 90, squawk: '7700' }, { hex: 'b', lat: 33, lon: -84, alt_baro: 'ground', true_heading: 90 }, { hex: 'c', alt_baro: 100 }, { hex: 'd', lat: 33, lon: -84, alt_baro: 'ground', category: 'C1' }] });
+  assert.deepEqual(got.map((p) => [p.id, p.call, p.em, p.ground, p.alt]), [['a', 'DAL1', 'EM', false, 5000], ['b', 'b', undefined, true, 0]]);
   const c = sources.coast(got[0], 60);                                               // 6 nm east
   assert.ok(Math.abs(c.lat - 33) < 1e-9 && Math.abs((c.lon + 84) * 60 * Math.cos((33 * Math.PI) / 180) - 6) < 0.01);
+});
+
+test('real planes: the second feed stands in for the first', async () => {
+  const asked = [], host = (u) => new URL(u).host;
+  let sick = 429;
+  const ask = sources.makeAsk(async (u) => { asked.push(host(u)); return host(u) === 'opendata.adsb.fi' && sick ? new Response('', { status: sick }) : new Response('{"ac":[{"hex":"a","lat":1,"lon":1,"alt_baro":900}]}'); }, 0);
+  const got = await ask('near', { lat: 1, lon: 1 });
+  assert.deepEqual([got.every, got.planes.length, asked], [20000, 1, ['opendata.adsb.fi', 'api.adsb.lol']]);
+  await ask('near', { lat: 1, lon: 1 });                                             // the first is left alone for a while
+  assert.deepEqual(asked.slice(2), ['api.adsb.lol']);
+  const fine = await sources.makeAsk(async () => new Response('{"ac":[]}'), 0)('near', { lat: 1, lon: 1 });
+  assert.deepEqual(fine, { planes: [], every: 5000 });
+  assert.deepEqual((await sources.makeAsk(async () => new Response('', { status: 404 }), 0)('flight', 'DAL1')).planes, []);
+  for (const body of ['junk', 'null', '{"ac":5}']) await assert.rejects(sources.makeAsk(async () => new Response(body), 0)('near', { lat: 1, lon: 1 }));
+});
+
+test('VATSIM: pilots near the place, their routes, and who is controlling', async () => {
+  const pilot = { cid: 1234567, name: 'Somebody Real', callsign: 'DAL1', latitude: 33, longitude: -84, altitude: 30000, groundspeed: 400, heading: 90, transponder: '7700', flight_plan: { aircraft_short: 'B738', departure: 'KATL', arrival: 'KJFK' } };
+  const list = { pilots: [pilot, { ...pilot, cid: 2, callsign: 'FAR1', latitude: 50 }, { ...pilot, cid: 'x' }, { ...pilot, cid: 3, latitude: 'x' }, null],
+    controllers: [{ callsign: 'ATL_GND', frequency: '121.900', facility: 3 }, { callsign: 'ATL_N_TWR', frequency: '119.100', facility: 4 }, { callsign: 'ATL_OBS', frequency: '199.998', facility: 0 }, { callsign: 'JFK_TWR', frequency: '119.100', facility: 4 }, null] };
+  const src = online.vatsim({ place: { name: 'T', lat: 33, lon: -84 }, wanted: () => true, get: async () => new Response(JSON.stringify(list)), tick: 5 });
+  await until(() => src.get().planes.length);
+  const [p, ...more] = src.get().planes;
+  assert.deepEqual([p.id, p.call, p.type, p.em, p.ground, more.length, JSON.stringify(p).includes('Somebody')], ['v1234567', 'DAL1', 'B738', 'EM', false, 0, false]);
+  assert.deepEqual([src.route('DAL1'), src.route('NOPE'), src.atc('KATL'), src.atc('KCLT')], [['KATL', 'KJFK'], undefined, [['TWR', '119.1'], ['GND', '121.9']], []]);
+  assert.equal(await src.find('FAR1'), 'v2');
+  assert.deepEqual(src.get().planes.map((q) => q.call), ['FAR1']);                   // following it, so the planes are the ones round it
+  for (const junk of [null, {}, { pilots: 'x', controllers: 5 }, []]) assert.deepEqual(online.parseVatsim(junk), { planes: [], atc: [] });
+});
+
+test('rain and airport weather: asked once, checked, and never fatal', async () => {
+  const asked = [], png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]), rain = online.makeRain({ get: async (u) => { asked.push(u); return new Response(u.endsWith('/1.png') ? 'junk' : png); } });
+  assert.deepEqual([...await rain(8, 3, 2)], [...png]); await rain(8, 3, 2);
+  assert.equal(asked.length, 1);
+  assert.equal(await rain(8, 3, 1), null);
+  for (const bad of [[9, 1, 1], [8, 256, 1], [8, -1, 1], [8, 1.5, 1], [NaN, 1, 1]]) assert.equal(await rain(...bad), null);
+  assert.equal(asked.length, 2);
+  const metar = { obsTime: Date.now() / 1000 - 600, wdir: 90, wspd: 14, wgst: 22, visib: '10+', altim: 1022.4, temp: 11.7 }, weather = (body, status = 200) => online.makeWeather({ get: async () => new Response(body, { status }) })('KATL');
+  assert.deepEqual(await weather(JSON.stringify([metar])), { dir: '090', kt: 14, gust: 22, vis: 10, inches: '30.19', temp: 12 });
+  assert.deepEqual(await weather(JSON.stringify([{ ...metar, wdir: 'VRB', wgst: null, visib: undefined, altim: 'x', temp: null }])), { dir: 'VRB', kt: 14, gust: 0, vis: null, inches: null, temp: null });
+  for (const [body, status] of [['junk'], ['[]'], ['null'], ['x', 500], [null, 204], [JSON.stringify([{ ...metar, obsTime: 5 }])]]) assert.equal(await weather(body, status), null);
+  assert.equal(await online.makeWeather({ get: async () => assert.fail('asked') })('../x'), null);
 });
 
 test('map lookup works near the date line', () => {
@@ -146,6 +188,7 @@ test('web server: streams, and gives out nothing but its own files', async () =>
   assert.match(new TextDecoder().decode((await ev.body.getReader().read()).value), /^data: \{"source":"T"/);
   for (const p of ['/config.json', '/..%2fserver.js', '/map.json', '/constructor']) assert.equal((await fetch(root + p)).status, 404, p);
   assert.equal((await fetch(root + '/map?lat=x&lon=1')).status, 400);
+  for (const [p, want] of [['/rain?z=8&x=1&y=../x', 400], ['/rain', 400], ['/rain?z=8&x=1&y=1', 404], ['/weather?id=../x', 400], ['/weather', 400], ['/weather?id=KATL', 200]]) assert.equal((await fetch(root + p)).status, want, p);
   assert.equal((await fetch(root + '/', { method: 'POST' })).status, 405);
   const go = async (body, type = 'application/json', path = '/goto') => (await fetch(root + path, { method: 'POST', headers: { 'content-type': type }, body: typeof body === 'string' ? body : JSON.stringify(body) })).status;
   assert.equal(await go({ lat: 33, lon: -84, label: 'Atlanta, GA' }), 204);
@@ -193,6 +236,6 @@ test('security: only the house, only our own page, and nothing it is sent can kn
   srv.closeAllConnections(); srv.close();
 
   const nasty = sources.parseLive({ ac: [null, { hex: {} }, { hex: 'a', flight: 'X\u001b[31m' + 'y'.repeat(99), t: {}, r: [], lat: 1, lon: 1, alt_baro: 1, track: 'x', gs: {}, baro_rate: null }] });
-  assert.deepEqual(nasty, [{ id: 'a', call: 'X[31myyy', type: '', lat: 1, lon: 1, alt: 1, hdg: 0, gs: 0, vs: 0, em: undefined, kind: '', reg: '', sq: '', mil: false, set: 0 }]);
+  assert.deepEqual(nasty, [{ id: 'a', call: 'X[31myyy', type: '', lat: 1, lon: 1, alt: 1, ground: false, age: 0, hdg: 0, gs: 0, vs: 0, em: undefined, kind: '', reg: '', sq: '', mil: false, set: 0 }]);
   for (const j of [null, {}, { ac: 'x' }, []]) assert.deepEqual(sources.parseLive(j), []);
 });

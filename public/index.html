@@ -113,6 +113,7 @@
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), scope = canvas.getContext('2d');
 const sheet = document.createElement('canvas'), chart = sheet.getContext('2d'), EDGE = 16;   // the map, kept as a picture a little bigger than the scope, so it's only drawn when it has to move
+const shower = document.createElement('canvas'), wet = shower.getContext('2d');   // the rain, drawn whole and then laid over the map
 let g = scope;
 const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10 };   // nautical miles shown, as on the case's RANGE SELECT knob: miles between rings
 const RANGES = Object.keys(MARKS).map(Number);
@@ -142,7 +143,7 @@ const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 // --- settings, kept on each iPad ---
 const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false,
   flat: false, tower: false, color: 'GREEN', rings: true, sweep: true, glass: true, sound: false, coast: true, rivers: true, roads: true, cities: true, states: true, airports: true, runways: true, airspace: false,
-  icons: true, tint: false, labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
+  rain: true, weather: true, ground: false, vatsim: false, icons: true, tint: false, labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
 let saved = { ...DEFAULTS };
 try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
 if (!Object.hasOwn(COLORS, saved.color)) saved.color = DEFAULTS.color;
@@ -166,6 +167,8 @@ function layout() {
   scope.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
   sheet.width = sheet.height = Math.round((W + 2 * EDGE) * dpr);
   chart.setTransform(dpr, 0, 0, dpr, (R + EDGE) * dpr, (R + EDGE) * dpr);
+  shower.width = shower.height = Math.round(W + 2 * EDGE);
+  wet.setTransform(1, 0, 0, 1, R + EDGE, R + EDGE);
   chartAt = null;
   const put = (el, x, y) => { el.style.left = cx + x + 'px'; el.style.top = cy + y + 'px'; };
   document.body.classList.toggle('desk', desk);
@@ -200,7 +203,7 @@ const mine = { now: null, at: 0 };   // our own plane, or the place being watche
 const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
 let es;
 let off = false;
-function connect() { if (es) es.close(); es = new EventSource('/events'); es.onmessage = report; }
+function connect() { if (es) es.close(); es = new EventSource('/events' + (saved.vatsim ? '?vatsim' : '')); es.onmessage = report; }
 function report(e) {
   const d = JSON.parse(e.data), t = performance.now();
   heard = t;
@@ -218,21 +221,22 @@ function report(e) {
 setInterval(() => { if (!off && performance.now() - heard > 8000) connect(); }, 5000);
 
 // --- focus: keep one plane in the middle and show all about it ---
+const online = () => source === 'REAL PLANES' || source === 'VATSIM';   // not a sim's
 const target = () => { const k = focus !== null && planes.get(focus); return k ? k.now : null; };
 const here = () => target() || own;
-const tell = (what) => fetch('/follow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) });
+const tell = (what) => fetch('/follow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...what, vatsim: saved.vatsim }) });
 function setFocus(id, quiet) {
   const had = focus;
   focus = id; facts = hub = null; hubAt = 0; focusAt = performance.now(); for (const n of Object.keys(dials)) delete dials[n];
   if (id !== null) wanted = null;
   if (had !== null && had !== id && planes.get(had)) planes.get(had).trail.splice(0, 99);
-  if (!quiet && source === 'REAL PLANES' && (id !== null || had !== null)) tell({ id }).catch(() => {});   // so the PC asks for the planes around it
+  if (!quiet && online() && (id !== null || had !== null)) tell({ id }).catch(() => {});   // so the PC asks for the planes around it
   if (id === null && selected === had && own && planes.get(had) && miles(own, planes.get(had).now) > 100) selected = null;   // off the scope
   const p = target();
-  if (p) fetch(`/plane?call=${encodeURIComponent(p.call || '')}&type=${encodeURIComponent(p.type || '')}`).then((r) => r.json()).then((d) => { if (focus === id) { facts = d; facts.leg = pickLeg(d.route); } }).catch(() => {});
+  if (p) fetch(`/plane?call=${encodeURIComponent(p.call || '')}&type=${encodeURIComponent(p.type || '')}${saved.vatsim ? '&vatsim' : ''}`).then((r) => r.json()).then((d) => { if (focus === id) { facts = d; facts.leg = pickLeg(d.route); } }).catch(() => {});
   repaint(); layout();
 }
-setInterval(() => { if (!off && focus !== null && source === 'REAL PLANES') tell({ id: focus }).catch(() => {}); }, 20000);
+setInterval(() => { if (!off && focus !== null && online()) tell({ id: focus }).catch(() => {}); }, 20000);
 const miles = (a, b) => {                            // nautical miles round the globe
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
   return 6880 * Math.asin(Math.sqrt(Math.min(1, h)));
@@ -263,6 +267,89 @@ async function loadMap() {
   const at = { lat: me.lat, lon: me.lon };
   try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; chartAt = null; } } catch {}
   mapBusy = false;
+}
+
+// --- rain, from the US weather radars, in square tiles ---
+const tiles = new Map();                           // 'z/x/y' -> {img, look, pic, any, at, ok}
+function wetTiles() {                               // the ones in view
+  if (!saved.rain || !online() || !eye || eye.lat < 22 || eye.lat > 51 || eye.lon < -128 || eye.lon > -64) return [];   // the radars cover the lower 48 states
+  const z = saved.range > 30 ? 7 : 8, n = 2 ** z, d = saved.range * 1.15 / 60, e = d / Math.cos(rad(eye.lat)), list = [];
+  const col = (lon) => Math.floor((lon + 180) / 360 * n), row = (lat) => Math.floor((1 - Math.asinh(Math.tan(rad(lat))) / Math.PI) / 2 * n);
+  for (let x = col(eye.lon - e); x <= col(eye.lon + e); x++) for (let y = row(eye.lat + d); y <= row(eye.lat - d); y++) list.push([z, x, y, n]);
+  return list;
+}
+function askRain() {
+  if (off) return;
+  const now = performance.now();
+  for (const [z, x, y] of wetTiles()) {
+    const id = `${z}/${x}/${y}`, t = tiles.get(id) || {};
+    if (t.at !== undefined && now - t.at < (t.ok === false ? 45000 : 270000)) continue;
+    tiles.delete(id); tiles.set(id, t);              // newest last
+    t.at = now; t.ok = undefined;
+    const img = new Image();
+    img.onload = () => { Object.assign(t, { img, ok: true, look: null }); chartAt = null; };
+    img.onerror = () => { t.ok = false; };
+    img.src = `/rain?z=${z}&x=${x}&y=${y}&t=${Math.floor(Date.now() / 1000)}`;
+  }
+  while (tiles.size > 60) tiles.delete(tiles.keys().next().value);
+}
+setInterval(askRain, 1500);
+// Their colors run from blue to green, yellow and red. Keep four strengths of rain, in colors that suit the scope.
+function dye(t) {
+  const look = saved.flat ? 'flat' : saved.color;
+  if (t.look === look || !t.img) return;
+  const [h, s] = COLORS[saved.color], inks = (saved.flat ? ['hsl(214,70%,60%)', 'hsl(224,66%,43%)', 'hsl(42,95%,48%)', 'hsl(2,80%,46%)'] : [`hsl(${h},${s * .55}%,24%)`, `hsl(${h},${s * .6}%,38%)`, 'hsl(44,90%,48%)', 'hsl(4,85%,50%)'])
+    .map((c) => { wet.fillStyle = c; const n = parseInt(wet.fillStyle.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; });
+  t.pic ||= document.createElement('canvas');
+  t.pic.width = t.pic.height = 256;
+  const q = t.pic.getContext('2d', { willReadFrequently: true });
+  q.drawImage(t.img, 0, 0, 256, 256);
+  const shot = q.getImageData(0, 0, 256, 256), p = shot.data;
+  t.any = false;
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i], gr = p[i + 1], b = p[i + 2], top = Math.max(r, gr, b), span = top - Math.min(r, gr, b);
+    let ink = null;
+    if (p[i + 3] > 127 && span > top * .28) {        // grey and tan are birds and dust
+      const hue = mod(top === r ? (gr - b) / span : top === gr ? (b - r) / span + 2 : (r - gr) / span + 4, 6) * 60;
+      ink = hue < 75 || hue > 270 ? (span < top * .6 ? null : hue < 38 || hue > 270 ? 3 : 2) : hue < 170 ? 1 : top > 175 ? 0 : null;   // dull yellow is noise, and the darkest blue is barely there
+    }
+    if (ink === null) p[i + 3] = 0; else { [p[i], p[i + 1], p[i + 2]] = inks[ink]; p[i + 3] = 255; t.any = true; }
+  }
+  q.putImageData(shot, 0, 0);
+  t.look = look;
+}
+function drawRain() {
+  const list = wetTiles().map(([z, x, y, n]) => [tiles.get(`${z}/${x}/${y}`), x, y, n]).filter(([t]) => t && t.img);
+  list.forEach(([t]) => dye(t));
+  if (!list.some(([t]) => t.any)) return;
+  const full = R + EDGE, lat = (y, n) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, lon = (x, n) => x / n * 360 - 180;
+  wet.clearRect(-full, -full, 2 * full, 2 * full);
+  for (const [t, x, y, n] of list) if (t.any) {
+    const a = xy(lat(y, n), lon(x, n)), b = xy(lat(y, n), lon(x + 1, n)), c = xy(lat(y + 1, n), lon(x, n));
+    wet.save(); wet.transform((b[0] - a[0]) / 256, (b[1] - a[1]) / 256, (c[0] - a[0]) / 256, (c[1] - a[1]) / 256, ...a); wet.drawImage(t.pic, 0, 0, 256.4, 256.4); wet.restore();   // a hair over, to hide the seams
+  }
+  g.globalAlpha = saved.flat ? .5 : .55; g.drawImage(shower, -full, -full, 2 * full, 2 * full); g.globalAlpha = 1;
+}
+
+// --- weather at the main airport, and on VATSIM who is controlling there ---
+let air = { key: '', at: 0, d: null };
+setInterval(async () => {
+  if (off || !own || !hub || !online() || !(saved.weather || source === 'VATSIM')) return;
+  const key = `${hub.name} ${source}`, t = performance.now();
+  if (key === air.key && t - air.at < (source === 'VATSIM' ? 30000 : 120000)) return;
+  const mine = air = { key, at: t, d: key === air.key ? air.d : null };
+  try { const r = await fetch(`/weather?id=${encodeURIComponent(hub.name)}${source === 'VATSIM' ? '&vatsim' : ''}`); if (r.ok) mine.d = await r.json(); } catch {}
+}, 1500);
+function airLines() {
+  const d = hub && online() && air.key === `${hub.name} ${source}` && air.d, lines = [];
+  if (!d) return lines;
+  if (saved.weather && d.dir) {
+    lines.push(`${hub.name}  ${d.kt ? `WIND ${d.dir}/${d.kt}${d.gust ? 'G' + d.gust : ''}` : 'WIND CALM'}${d.vis !== null ? `  VIS ${d.vis}` : ''}`);
+    const more = [d.inches && 'ALTIMETER ' + d.inches, d.temp !== null && d.temp + '\u00b0C'].filter(Boolean).join('  ');
+    if (more) lines.push(more);
+  }
+  if (source === 'VATSIM' && d.atc.length) { const on = d.atc.map(([who, hz]) => who + ' ' + hz); while (on.join('  ').length > 28) on.pop(); lines.push(on.join('  ')); }
+  return lines;
 }
 
 // --- the main airport here, as an approach radar's would be: the nearest big one, or else the nearest there is ---
@@ -320,7 +407,7 @@ function look(dt) {
 }
 const spot = (k) => (saved.icons ? k.pos : k.shown);   // icons move all the time, bars only when the beam comes round
 const bearing = (x, y) => mod(Math.atan2(x, -y) * 180 / Math.PI, 360);     // on the display, 0 = up
-const passes = (p) => !saved.alt || !!p.em || (p.alt >= saved.low * 1000 && p.alt <= saved.high * 1000);
+const passes = (p) => (!p.ground || saved.ground || p.id === focus) && (!saved.alt || !!p.em || (p.alt >= saved.low * 1000 && p.alt <= saved.high * 1000));
 
 function repaint() { const t = performance.now(); for (const k of planes.values()) { if (k.shown) { k.shown = k.now; k.shownAt = t; } } }
 
@@ -404,6 +491,7 @@ function drawMap() {
   };
   g.fillStyle = shade(saved.coast && mapAt ? color.water : [color.glow, color.edge]); g.fillRect(-full, -full, 2 * full, 2 * full);
   if (saved.coast) { fill(map.land, shade(color.land)); fill(map.lakes, shade(color.water)); }
+  drawRain();
   const trace = (lines, style, dash, wide = 1.3) => {
     g.strokeStyle = style; g.lineWidth = wide; g.lineJoin = g.lineCap = 'round'; g.setLineDash(dash); g.beginPath();
     for (const line of lines) {
@@ -445,7 +533,7 @@ function drawMap() {
     text(name, x, y + 13, 11, .6);
   }
   if (saved.cities) {
-    const taken = [[0, 60 - R, 130], [0, R * .72, 150], [0, R * .85, 110]];   // clear of the readout and the buttons
+    const taken = [[0, 60 - R, 130], [0, 120 - R, 130], [0, R * .72, 150], [0, R * .85, 110]];   // clear of the readout and the buttons
     g.font = '600 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [name, lat, lon] of map.cities) {    // biggest first
       const [x, y] = xy(lat, lon);
@@ -567,34 +655,34 @@ function drawPlanes(t) {
   }
   if (saved.close) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {   // CA: conflict alert
     const p = list[i].k.shown, q = list[j].k.shown;
-    if (Math.abs(p.alt - q.alt) < 500 && apart(p, q) < 1.5) { list[i].alarm ||= 'CA'; list[j].alarm ||= 'CA'; }
+    if (!p.ground && !q.ground && Math.abs(p.alt - q.alt) < 500 && apart(p, q) < 1.5) { list[i].alarm ||= 'CA'; list[j].alarm ||= 'CA'; }
   }
   for (const q of list) if (q.alarm && !rung.has(q.id)) { rung.add(q.id); for (const n of [0, 1, 2]) { beep(880, 140, .07, 'square', 880, n * 340); beep(660, 140, .07, 'square', 660, n * 340 + 170); } }
   for (const id of rung) if (!list.some((q) => q.id === id && q.alarm)) rung.delete(id);
-  list.sort((a, b) => (b.id === selected) - (a.id === selected) || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
+  list.sort((a, b) => (b.id === selected) - (a.id === selected) || !!a.k.shown.ground - !!b.k.shown.ground || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
   const room = quick.shade > .35 ? FANS.flatMap((f, i) => (i === quick.group ? f.boxes : f.boxes.slice(0, 1))).map((b) => b.map((v) => v * R / 395)) : [];   // labels stay out from under the quick menu
   const taken = room.concat(list.map(({ x, y }) => (saved.icons ? [x - 9, y - 9, 18, 18] : [x - 6, y - 6, 12, 12])));
   // keep labels off the buttons, the top readout and the status line
-  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
+  taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, Math.max(80, depth)]);
   if (selected !== null || focus !== null) taken.push([-64, -R * .56 - 26, 128, 52]);
   if (focus !== null) taken.push([-178, -R, 356, 144], [-R, -126, R - 222, 240], [222, -126, R - 222, 240]);
   let labels = 0;
   for (const q of list) {
-    const { k, x, y, a } = q, p = k.shown, sel = q.id === selected, mil = saved.mil && p.mil;
+    const { k, x, y, a } = q, p = k.shown, sel = q.id === selected, low = p.ground, mil = saved.mil && p.mil && !low;
     if (q.id === focus) {                            // drawn in the middle, with the way it has come
       if (k.trail.length) { g.strokeStyle = rgba(.5); g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); for (const [lat, lon] of [...k.trail].reverse()) g.lineTo(...xy(lat, lon)); g.stroke(); }
       continue;
     }
-    if (saved.trails && saved.icons) {
+    if (low) { /* parked or taxiing: no trail */ } else if (saved.trails && saved.icons) {
       const way = [...k.trail, [k.shown.lat, k.shown.lon]].map(([lat, lon]) => xy(lat, lon)).concat([[x, y]]);
       g.lineCap = 'round';
       for (let i = 1; i < way.length; i++) if (Math.hypot(...way[i - 1]) < P) { g.strokeStyle = ink(p, a * .55 * i / way.length); g.lineWidth = 1 + 1.6 * i / way.length; g.beginPath(); g.moveTo(...way[i - 1]); g.lineTo(...way[i]); g.stroke(); }
     } else if (saved.trails) k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, ink(p, a * .1 * (i + 1))); });
     const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / zoom);   // line = where it will be in a minute
-    if (saved.course) { g.strokeStyle = ink(p, a * (saved.icons ? .45 : .8)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
-    if (q.fresh > .72) { g.globalAlpha = (q.fresh - .72) * 3; g.drawImage(bloom, x - 26, y - 26, 52, 52); g.globalAlpha = 1; }   // glows as the beam passes
+    if (saved.course && !low) { g.strokeStyle = ink(p, a * (saved.icons ? .45 : .8)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
+    if (q.fresh > .72 && !low) { g.globalAlpha = (q.fresh - .72) * 3; g.drawImage(bloom, x - 26, y - 26, 52, 52); g.globalAlpha = 1; }   // glows as the beam passes
     const paintIt = q.alarm ? color.alarm : sel ? color.pick : saved.flat && saved.icons && !saved.tint ? '#ffc21a' : ink(p, a);
-    if (saved.icons) icon(p, x, y, small * (sel ? 1.2 : 1), paintIt); else slash(x, y, 8, 5, paintIt);
+    if (saved.icons) icon(p, x, y, small * (sel ? 1.2 : low ? .62 : 1), paintIt); else slash(x, y, low ? 4 : 8, low ? 3 : 5, paintIt);
     if (q.alarm) ripple(x, y, (t % 1500) / 1500, color.alarm, 34);
     if (sel) {
       const since = t - lockAt;
@@ -602,8 +690,8 @@ function drawPlanes(t) {
       if (since < 700) ripple(x, y, Math.max(0, since) / 700, color.pick, 46);
     }
     if (mil) { g.strokeStyle = rgba(.9); g.lineWidth = 1.5; g.beginPath(); const m = saved.icons ? 17 : 13; g.moveTo(x, y - m); g.lineTo(x + m, y); g.lineTo(x, y + m); g.lineTo(x - m, y); g.closePath(); g.stroke(); }
-    if ((labels >= 30 || !saved.labels) && !sel && !q.alarm) continue;
-    const l1 = (p.call || p.type || '?') + (mil ? ' MIL' : '') + (q.alarm && ' ' + q.alarm), alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
+    if ((labels >= 30 || !saved.labels || (low && saved.range > 6)) && !sel && !q.alarm) continue;
+    const l1 = (p.call || p.type || '?') + (mil ? ' MIL' : '') + (q.alarm && ' ' + q.alarm), alt = low ? 'GND ' : String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
     const l2 = p.type && t % 5000 > 3000 ? alt + p.type : speed;             // speed and type take turns, as on a controller's scope
     g.font = mono(13, 600);
     const tw = Math.max(...[l1, speed, alt + p.type].map((s) => g.measureText(s).width)), th = 30;
@@ -626,6 +714,7 @@ function drawPlanes(t) {
 
 const rounded = (x, y, w, h, r) => (g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h));
 function card(x, y, w, h, a = .82) { g.fillStyle = `hsla(${color.back},${a})`; g.strokeStyle = rgba(.22); g.lineWidth = 1; g.beginPath(); rounded(x, y, w, h, 8); g.fill(); g.stroke(); }
+let depth = 80;                                    // how far down the readout comes
 function drawReadout() {
   const P = R - 32;                                 // clear of the edge
   if (target()) return drawFocus(target(), -P + 4);
@@ -635,14 +724,16 @@ function drawReadout() {
     const p = k.now;
     card(-165, -P + 10, 330, 70);
     text([p.call, p.type].filter(Boolean).join('  '), 0, -P + 24, 18, 1, 600);
-    text(`${p.alt.toLocaleString('en-US')} ft${arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
+    text(`${p.ground ? 'On the ground ' : p.alt.toLocaleString('en-US') + ' ft' + arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
     const b = mod(Math.round(bearing(...xy(p.lat, p.lon)) + turn() - (own.var || 0)) - 1, 360) + 1;
     text(`${String(b).padStart(3, '0')}\u00b0  ${apart(mid, p).toFixed(1)} NM${mid !== own ? ' from ' + hub.name : ''}`, 0, -P + 67, 15);
   } else {
     const short = (s) => (s.length > 24 ? s.slice(0, 23) + '\u2026' : s), three = (n) => String(n).padStart(3, '0');
-    const lines = [[saved.headUp && !own.fixed && !saved.tower ? `${source}  HDG ${three(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1)}` : source === 'REAL PLANES' ? `${source}  ${new Date().toISOString().slice(11, 16)}Z` : source, 13, .8]];
+    const lines = [[saved.headUp && !own.fixed && !saved.tower ? `${source}  HDG ${three(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1)}` : online() ? `${source}  ${new Date().toISOString().slice(11, 16)}Z` : source, 13, .8]];
     if (mid !== own) lines.push(['AIRPORT ' + hub.name, 15, 1]); else if (place) lines.push([short(place), 15, 1]);
+    for (const s of airLines()) lines.push([s, 13, .8]);
     if (saved.alt) lines.push([`ALT ${three(saved.low * 10)}-${three(saved.high * 10)}`, 13, .8]);
+    depth = 26 + 18 * lines.length;
     card(-118, -P + 12, 236, 6 + 18 * lines.length);
     lines.forEach(([s, size, a], n) => text(s, 0, -P + 24 + 18 * n, size, a, 600));
   }
@@ -665,7 +756,7 @@ function drawFocus(p, y) {
     g.strokeStyle = rgba(1); g.lineWidth = 3; g.beginPath(); g.moveTo(-90, y + 74); g.lineTo(x, y + 74); g.stroke();
     g.fillStyle = rgba(1); g.beginPath(); g.arc(x, y + 74, 4.5, 0, 7); g.fill();
     text(fit(leg.to.city, 16) + `  ${comma(left)} NM` + (p.gs > 100 && left > 40 ? `  ${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} LEFT` : ''), 0, y + 94, 13, .85);
-  } else text(source === 'REAL PLANES' && facts ? 'Route not listed' : '', 0, y + 74, 13, .6);
+  } else text(online() && facts ? 'Route not listed' : '', 0, y + 74, 13, .6);
   const column = (x0, x, align, rows) => {
     rows = rows.filter((q) => q[1]).slice(0, 6);
     if (!rows.length) return;
@@ -674,8 +765,8 @@ function drawFocus(p, y) {
   };
   g.restore(); g.save(); g.globalAlpha = k;
   const deg = (d) => String(mod(Math.round(d - (own.var || 0)) - 1, 360) + 1).padStart(3, '0') + '\u00b0';
-  column(-360, -352, 'left', [['ALTITUDE', comma(dial('alt', p.alt)) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
-    ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', comma(dial('gs', p.gs)) + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
+  column(-360, -352, 'left', [['ALTITUDE', p.ground ? 'ON GROUND' : comma(dial('alt', p.alt)) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
+    ['CLIMB', p.ground ? '' : Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', comma(dial('gs', p.gs)) + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
   g.globalAlpha = k * (1 - quick.shade);
   if (quick.shade < 1) column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
     ['MAX TAKEOFF', spec.weight && comma(spec.weight) + ' LB'], ['LANDING SPEED', spec.landing && spec.landing + ' KT'], ['WAKE', spec.wake]]);
@@ -761,7 +852,7 @@ const showPage = (n) => PAGES.forEach(({ tab, page }, i) => { tab.classList.togg
 key('CLOSE', 0, 278, 180, () => $('menu').classList.remove('on'));
 const refresh = [];                                 // redraws every switch from the settings
 const beamOnly = (k) => saved.flat && (k === 'sweep' || k === 'glass');   // radar effects the color map doesn't have
-const flick = (k) => () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); };
+const flick = (k) => () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'vatsim') connect(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); };
 const toggle = (name, k, x, y, words = ['OFF', 'ON'], w = 260) => {
   const b = key('', x, y, w, flick(k));
   refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.disabled = beamOnly(k); b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
@@ -785,27 +876,28 @@ label('SCREEN', 144);
 key('DIMMER', -75, 188, 140, dim(.2)); key('BRIGHTER', 75, 188, 140, dim(-.2));
 
 panel = PAGES[1].page;
-label('SHOW ON THE MAP', -150);
-toggle('MAP STYLE', 'flat', 0, 154, ['RADAR', 'COLOR']);
-toggle('LAND AND SEA', 'coast', -136, -100); toggle('RIVERS', 'rivers', 136, -100);
-toggle('ROADS', 'roads', -136, -38); toggle('CITIES', 'cities', 136, -38);
-toggle('STATE LINES', 'states', -136, 24); toggle('AIRSPACE', 'airspace', 136, 24);
-toggle('AIRPORTS', 'airports', -136, 86); toggle('RUNWAYS', 'runways', 136, 86);
+label('SHOW ON THE MAP', -202);
+toggle('LAND AND SEA', 'coast', -136, -162); toggle('RIVERS', 'rivers', 136, -162);
+toggle('ROADS', 'roads', -136, -102); toggle('CITIES', 'cities', 136, -102);
+toggle('STATE LINES', 'states', -136, -42); toggle('AIRSPACE', 'airspace', 136, -42);
+toggle('AIRPORTS', 'airports', -136, 18); toggle('RUNWAYS', 'runways', 136, 18);
+toggle('RAIN', 'rain', -136, 78); toggle('AIRPORT WEATHER', 'weather', 136, 78);
+toggle('MAP STYLE', 'flat', 0, 158, ['RADAR', 'COLOR']);
 
 panel = PAGES[2].page;
-label('HOW PLANES LOOK', -202);
-toggle('SHOWN AS', 'icons', -136, -162, ['RADAR BARS', 'PLANES']); toggle('COLOR BY HEIGHT', 'tint', 136, -162);
-toggle('LABELS', 'labels', -136, -102); toggle('TRAILS', 'trails', 136, -102);
-toggle('COURSE LINES', 'course', -136, -42); toggle('CLOSE CALLS', 'close', 136, -42);
-toggle('MARK MILITARY', 'mil', -136, 18); toggle('HEIGHT FILTER', 'alt', 136, 18);
-label('HIDE PLANES OUTSIDE THESE HEIGHTS', 70);
+label('WHICH PLANES, AND HOW THEY LOOK', -202);
+toggle('PLANES FROM', 'vatsim', -136, -162, ['REAL LIFE', 'VATSIM']); toggle('ON THE GROUND', 'ground', 136, -162);
+toggle('SHOWN AS', 'icons', -136, -104, ['RADAR BARS', 'PLANES']); toggle('COLOR BY HEIGHT', 'tint', 136, -104);
+toggle('LABELS', 'labels', -136, -46); toggle('TRAILS', 'trails', 136, -46);
+toggle('COURSE LINES', 'course', -136, 12); toggle('CLOSE CALLS', 'close', 136, 12);
+toggle('MARK MILITARY', 'mil', -136, 70); toggle('HEIGHT FILTER', 'alt', 136, 70);
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 28, 32, 36, 40, 45, 60];   // thousands of feet
 const move = (k, d) => () => {
   const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
   if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
 };
 const feet = (k) => (saved[k] * 1000).toLocaleString('en-US');
-for (const [k, name, y] of [['low', 'FROM', 120], ['high', 'UP TO', 184]]) {
+for (const [k, name, y] of [['low', 'FROM', 132], ['high', 'UP TO', 192]]) {
   key('\u2212', -190, y, 64, move(k, -1)); key('+', 190, y, 64, move(k, 1));
   label('', y);
   const p = panel.lastChild;
@@ -864,6 +956,8 @@ const GROUPS = [   // going up: name, picture, what's in it (top to bottom): set
     ['airports', 'AIRPORTS', 'M9.5 11l.7 10h3.6l.7-10M6.5 5h11L16 11H8zM12 5V2'],
     ['runways', 'RUNWAYS', 'M4 16.5L16.5 4 20 7.5 7.5 20zM9 15l2-2M13 11l2-2']]],
   ['PLANES', JET, [
+    ['vatsim', 'VATSIM', 'M4 14v-2a8 8 0 0 1 16 0v2M4 13.5h3v6H5.5A1.5 1.5 0 0 1 4 18zM20 13.5h-3v6h1.5A1.5 1.5 0 0 0 20 18zM18.5 19.5c0 1.6-2 2.5-5 2.5'],
+    ['ground', 'ON THE GROUND', 'M2 20.5h20M5.2 15.5L3 10h2l2.4 2.6h4.4L8.6 5.5h2l5.8 7.1h3a1.6 1.6 0 0 1 0 3.2H6z'],
     ['icons', 'PLANE SHAPES', JET],
     ['tint', 'HEIGHT COLORS', 'M5 20v-5M12 20V4M19 20V10'],
     ['labels', 'LABELS', 'M3.5 3.5h8.5l9 9-8.5 8.5-9-9zM8 8v.01'],
@@ -871,6 +965,9 @@ const GROUPS = [   // going up: name, picture, what's in it (top to bottom): set
     ['course', 'COURSE LINES', 'M4 20L19.5 4.5M11 4h9v9'],
     ['close', 'CLOSE CALLS', 'M12 3.5L22 20.5H2zM12 10v4.5M12 17.5v.01'],
     ['mil', 'MILITARY', 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z']]],
+  ['WEATHER', 'M7 18.5a4.6 4.6 0 0 1-.4-9.2 5.8 5.8 0 0 1 11.2-.6 4.9 4.9 0 0 1-.5 9.8z', [
+    ['rain', 'RAIN', 'M7 14a4 4 0 0 1-.3-8 5.4 5.4 0 0 1 10.4-.5 4.3 4.3 0 0 1 0 8.5zM8 17.5l-1.2 3M12.6 17.5l-1.2 3M17.2 17.5l-1.2 3'],
+    ['weather', 'AIRPORT WIND', 'M3 8.5h10.5a2.8 2.8 0 1 0-2.8-2.8M3 12.5h15a3 3 0 1 1-3 3M3 16.5h7a2.5 2.5 0 1 1-2.5 2.5']]],
   ['HEIGHT', 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4', [['alt', 'HEIGHT FILTER', 'M3 4h18l-7 9v7l-4-2v-5z'], ['high'], ['low']]],
   ['VIEW', 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6', [
     ['tower', 'AIRPORT VIEW', 'M12 2v6M12 16v6M2 12h6M16 12h6M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
@@ -899,8 +996,8 @@ panel = $('quick');
   }
 }
 const FANS = GROUPS.map(([name, d, items], i) => {
-  const a = rad(44 - 22 * i), boxes = [[350 * Math.cos(a) - 29, 350 * Math.sin(a) - 29, 58, 58]];
-  const arm = document.createElement('div'), fan = document.createElement('div'), swing = 85 - (44 - 22 * i);   // degrees round from the button that opens it
+  const round = 44 - 88 / (GROUPS.length - 1) * i, a = rad(round), boxes = [[350 * Math.cos(a) - 29, 350 * Math.sin(a) - 29, 58, 58]];
+  const arm = document.createElement('div'), fan = document.createElement('div'), swing = 85 - round;   // degrees round from the button that opens it
   arm.className = 'arm'; fan.className = 'fan';
   $('quick').append(arm, fan);
   panel = arm;
