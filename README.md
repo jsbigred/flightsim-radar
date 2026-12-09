@@ -12,7 +12,7 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|---|
 | ![Focus mode](pictures/radar-focus.jpg) | ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
 
-On a Mac or PC screen it draws the console too:
+On a Mac:
 
 ![On a Mac](pictures/radar-mac.jpg)
 

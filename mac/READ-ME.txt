@@ -13,7 +13,7 @@ To stop it, close the Terminal window.
 
 USE IT
 - Click a plane for its details. Double-click it to follow it.
-- Scroll, or click the yellow knob, to zoom.
+- Scroll to zoom.
 - SEARCH takes a city, an airport, or a flight number like DL685.
 - Keys: S search, M menu, F follow, N turn the picture, Esc back.
 
