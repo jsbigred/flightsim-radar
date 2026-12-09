@@ -20,12 +20,18 @@ jobs:
           xattr -r -w com.apple.quarantine "0083;00000000;Safari;" "Flight Sim Radar for Mac"
           ls -lR "Flight Sim Radar for Mac" | head -30
           codesign -dv --verbose=2 "Flight Sim Radar for Mac/program/node" 2>&1 | grep -E "Authority|flags|TeamIdentifier"
-          codesign --verify --strict --test-requirement="=notarized" "Flight Sim Radar for Mac/program/node" && echo "Node is notarized by Apple" || echo "NODE IS NOT NOTARIZED"
+          N="Flight Sim Radar for Mac/program/node"
+          codesign --verify --strict --check-notarization -R="notarized" "$N" && echo "Apple knows this Node: notarized" || echo "NODE IS NOT NOTARIZED"
+          spctl --assess --type execute -vv "$N" 2>&1 || true
+          spctl --assess --type install -vv "$N" 2>&1 || true
           spctl --status || true
       - name: Start it
         run: |
           cd "$HOME/Demo/Flight Sim Radar for Mac"
-          ("./Start Radar.command" > "$HOME/radar.log" 2>&1 &)
+          xattr -d com.apple.quarantine "Start Radar.command"   # what Open Anyway does
+          xattr -l program/node
+          open "Start Radar.command"
+          (sleep 12; screencapture -x "$HOME/screen-early.png") &
           for i in $(seq 40); do curl -s -o /dev/null http://localhost:8765 && break; sleep 0.5; done
           curl -sf http://localhost:8765 | grep '<title>Radar</title>'
           curl -sf 'http://localhost:8765/map?lat=33.64&lon=-84.43' | head -c 100; echo
@@ -34,7 +40,6 @@ jobs:
           lsof -nP -iTCP:8765 -sTCP:LISTEN | grep -q '127.0.0.1:8765'
           curl -sf -H 'content-type: application/json' -d '{"lat":40.7,"lon":-74,"label":"New York"}' http://localhost:8765/goto
           grep -q 'New York' program/config.json && echo "remembers the place"
-          cat "$HOME/radar.log"
           sleep 8; screencapture -x "$HOME/screen.png" || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -43,3 +48,4 @@ jobs:
           path: |
             dist/Flight Sim Radar for Mac.zip
             ~/screen.png
+            ~/screen-early.png
