@@ -15,7 +15,8 @@ USE IT
 - Click a plane for its details. Double-click it to follow it.
 - Scroll to zoom.
 - SEARCH takes a city, an airport, or a flight number like DL685.
-- Keys: S search, M menu, F follow, N turn the picture, Esc back.
+- The button right of the power button opens the quick menu.
+- Keys: S search, Q quick menu, M menu, F follow, N turn the picture, Esc back.
 
 ON AN IPAD TOO
 Only this Mac can see the radar, so it's safe on office Wi-Fi. To let an iPad use it at home, open config.json in the

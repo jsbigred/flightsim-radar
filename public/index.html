@@ -30,8 +30,30 @@
   .panel .swatch { box-shadow: none; background-color: transparent; }
   @keyframes appear { from { opacity: 0; } }
   .panel.on, .page.on { animation: appear .18s ease-out; }
-  #power { width: 42px; height: 42px; border-radius: 50%; }
-  #power svg { width: 22px; height: 22px; display: block; margin: auto; }
+  #power, #tune { width: 42px; height: 42px; border-radius: 50%; }
+  #power svg, #tune svg { width: 22px; height: 22px; display: block; margin: auto; }
+  #tune.set, #quick button.set { background: var(--edge); color: #fff; }
+  #quick { position: absolute; width: 790px; height: 790px; border-radius: 50%; pointer-events: none; display: none; color: var(--green); }
+  #quick.on { display: block; }
+  #quick button { pointer-events: auto; background: var(--solid); }
+  #quick svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  #quick .dash { stroke-dasharray: 3 3.4; }
+  #quick .track { position: absolute; width: 790px; height: 790px; left: 0; top: 0; }
+  #quick .band { stroke: var(--glass); stroke-width: 68; }
+  #quick .tail { stroke: var(--edge); stroke-width: 2; stroke-dasharray: 1; animation: draw .22s ease-out; }
+  #quick .group { width: 58px; height: 58px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; line-height: 10px; }
+  #quick .item { width: 162px; height: 44px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px; font-size: 13px; white-space: nowrap; box-sizing: border-box; }
+  #quick .item { background: var(--glass); color: var(--soft); }
+  #quick .item.set { background: var(--lit); color: #fff; }
+  #quick .item::before { content: ''; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); margin-right: auto; flex: none; }   /* a little lamp: lit when on */
+  #quick .item.set::before { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
+  #quick .step { width: 44px; height: 44px; }
+  #quick p { position: absolute; margin: 0; transform: translate(-50%, -50%); width: 150px; height: 44px; border-radius: 22px; background: var(--solid); font: 600 13px/44px var(--mono); text-align: center; white-space: nowrap; }
+  .fan { position: absolute; inset: 0; display: none; }
+  .fan.on { display: block; }
+  #quick.on .group, .fan.on > * { animation: fan .24s cubic-bezier(.2,1.3,.5,1) backwards; }
+  @keyframes fan { from { opacity: 0; scale: .5; translate: 0 26px; } }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   .panel button.set { background: var(--edge); color: #fff; }
   .panel .swatch { border-radius: 50%; border: 3px solid #000; }
   .panel .swatch.picked { box-shadow: 0 0 0 3px #fff; }
@@ -40,7 +62,7 @@
   .page.on { display: block; }
   #off { position: fixed; inset: 0; background: #000; display: none; }
   body.off #off { display: block; }
-  body.going button, body.going #range, body.going #lamp { visibility: hidden; }
+  body.going button, body.going #range, body.going #lamp, body.going #quick { visibility: hidden; }
   button:disabled { opacity: .35; }
   #range { position: absolute; transform: translate(-50%, -50%); color: var(--green); font: 600 20px var(--mono); width: 96px; text-align: center; background: var(--glass); border-radius: 8px; padding: 4px 0; }
   .panel { position: absolute; width: 790px; height: 790px; border-radius: 50%; background: var(--panel); border: 2px solid var(--edge); display: none; color: var(--green); }
@@ -69,6 +91,8 @@
   <button id="find" class="pill">SEARCH</button>
   <button id="menuOpen" class="pill">MENU</button>
   <button id="power" aria-label="Turn the scope off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+  <button id="tune" aria-label="Quick menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h8M20 7h-.5M4 17h.5M12 17h8M15.8 4.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2M8.2 14.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2"/></svg></button>
+  <div id="quick" role="group" aria-label="Quick menu"></div>
   <div id="menu" class="panel" role="dialog" aria-label="Menu"></div>
   <div id="search" class="panel" role="dialog" aria-label="Search for a place"><div id="query" aria-live="polite"></div></div>
 </div>
@@ -93,7 +117,7 @@ function paint(name) {
   const b = bloom.getContext('2d'), soft = b.createRadialGradient(32, 32, 2, 32, 32, 32);
   soft.addColorStop(0, `hsla(${color.ink},.55)`); soft.addColorStop(.35, `hsla(${color.ink},.16)`); soft.addColorStop(1, `hsla(${color.ink},0)`);
   b.fillStyle = soft; b.fillRect(0, 0, 64, 64);
-  for (const [k, v] of Object.entries({ halo: `hsla(${color.ink},.13)`, green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)` })) css.setProperty('--' + k, v);
+  for (const [k, v] of Object.entries({ halo: `hsla(${color.ink},.13)`, green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)`, solid: `hsla(${color.back},.93)`, lit: `hsla(${h},${s * .6}%,22%,.72)` })) css.setProperty('--' + k, v);
 }
 const rgba = (a) => `hsla(${color.ink},${a})`;
 const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
@@ -130,9 +154,9 @@ function layout() {
   document.body.classList.toggle('desk', desk);
   put($('lamp'), -366 - 34, 428 - 34);              // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
   put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
-  put($('power'), 0, R * .915);
+  put($('power'), -29, R * .915); put($('tune'), 29, R * .915);
   put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);
-  for (const id of ['search', 'menu']) $(id).style.cssText = `left:${cx - 395}px;top:${cy - 395}px;transform:scale(${R / 395})`;
+  for (const id of ['search', 'menu', 'quick']) $(id).style.cssText = `left:${cx - 395}px;top:${cy - 395}px;transform:scale(${R / 395})`;
   $('range').textContent = saved.range + ' NM';
   $('less').disabled = saved.range === RANGES[0];
   $('more').disabled = saved.range === RANGES[RANGES.length - 1];
@@ -531,7 +555,8 @@ function drawPlanes(t) {
   for (const q of list) if (q.alarm && !rung.has(q.id)) { rung.add(q.id); for (const n of [0, 1, 2]) { beep(880, 140, .07, 'square', 880, n * 340); beep(660, 140, .07, 'square', 660, n * 340 + 170); } }
   for (const id of rung) if (!list.some((q) => q.id === id && q.alarm)) rung.delete(id);
   list.sort((a, b) => (b.id === selected) - (a.id === selected) || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
-  const taken = list.map(({ x, y }) => (saved.icons ? [x - 9, y - 9, 18, 18] : [x - 6, y - 6, 12, 12]));
+  const room = quick.on ? FANS.flatMap((f, i) => (i === quick.group ? f.boxes : f.boxes.slice(0, 1))).map((b) => b.map((v) => v * R / 395)) : [];   // labels stay out from under the quick menu
+  const taken = room.concat(list.map(({ x, y }) => (saved.icons ? [x - 9, y - 9, 18, 18] : [x - 6, y - 6, 12, 12])));
   // keep labels off the buttons, the top readout and the status line
   taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
   if (selected !== null || focus !== null) taken.push([-64, -R * .56 - 26, 128, 52]);
@@ -634,7 +659,7 @@ function drawFocus(p, y) {
   const deg = (d) => String(mod(Math.round(d - (own.var || 0)) - 1, 360) + 1).padStart(3, '0') + '\u00b0';
   column(-360, -352, 'left', [['ALTITUDE', comma(dial('alt', p.alt)) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
     ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', comma(dial('gs', p.gs)) + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
-  column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
+  if (!quick.on) column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
     ['MAX TAKEOFF', spec.weight && comma(spec.weight) + ' LB'], ['LANDING SPEED', spec.landing && spec.landing + ' KT'], ['WAKE', spec.wake]]);
   g.restore();
 }
@@ -716,8 +741,9 @@ const PAGES = ['VIEW', 'MAP', 'PLANES', 'SETUP'].map((name, i) => {
 const showPage = (n) => PAGES.forEach(({ tab, page }, i) => { tab.classList.toggle('set', i === n); page.classList.toggle('on', i === n); });
 key('CLOSE', 0, 278, 180, () => $('menu').classList.remove('on'));
 const refresh = [];                                 // redraws every switch from the settings
+const flick = (k) => () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); };
 const toggle = (name, k, x, y, words = ['OFF', 'ON'], w = 260) => {
-  const b = key('', x, y, w, () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); });
+  const b = key('', x, y, w, flick(k));
   refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
 };
 
@@ -753,16 +779,17 @@ toggle('COURSE LINES', 'course', -136, -42); toggle('CLOSE CALLS', 'close', 136,
 toggle('MARK MILITARY', 'mil', -136, 18); toggle('HEIGHT FILTER', 'alt', 136, 18);
 label('HIDE PLANES OUTSIDE THESE HEIGHTS', 70);
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 28, 32, 36, 40, 45, 60];   // thousands of feet
+const move = (k, d) => () => {
+  const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
+  if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
+};
+const feet = (k) => (saved[k] * 1000).toLocaleString('en-US');
 for (const [k, name, y] of [['low', 'FROM', 120], ['high', 'UP TO', 184]]) {
-  const move = (d) => () => {
-    const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
-    if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
-  };
-  key('\u2212', -190, y, 64, move(-1)); key('+', 190, y, 64, move(1));
+  key('\u2212', -190, y, 64, move(k, -1)); key('+', 190, y, 64, move(k, 1));
   label('', y);
   const p = panel.lastChild;
   p.style.fontSize = '20px';
-  refresh.push(() => { p.textContent = `${name} ${(saved[k] * 1000).toLocaleString('en-US')} FT`; p.style.opacity = saved.alt ? 1 : .45; });
+  refresh.push(() => { p.textContent = `${name} ${feet(k)} FT`; p.style.opacity = saved.alt ? 1 : .45; });
 }
 
 panel = PAGES[3].page;
@@ -800,6 +827,91 @@ $('off').onclick = () => {
   requestAnimationFrame(frame);
 };
 $('menuOpen').onclick = () => $('menu').classList.add('on');
+
+// --- quick menu: every switch but SETUP's, fanned up the right side with the radar still in view ---
+const TURN = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', JET = 'M12 2.5c.9 0 1.4 1 1.4 2.4v4.3l7.1 4.6v2l-7.1-2.2v4.2l2.2 1.7v1.6L12 20.2l-3.6.9v-1.6l2.2-1.7v-4.2l-7.1 2.2v-2l7.1-4.6V4.9c0-1.4.5-2.4 1.4-2.4z';
+const GROUPS = [   // going up: name, picture, what's in it (top to bottom): setting, name, picture
+  ['MAP', 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15', [
+    ['coast', 'LAND AND SEA', 'M2 18c2 0 2-1.5 4-1.5S8 18 10 18s2-1.5 4-1.5S16 18 18 18s2-1.5 4-1.5M3.5 12L9 5l3.5 4.5L15 6.5l5.5 5.5'],
+    ['rivers', 'RIVERS', 'M8.5 3c-4 4 6 5 2 9s-5 5-1 9M15.5 3c-4 4 6 5 2 9s-5 5-1 9'],
+    ['roads', 'ROADS', 'M8 3L4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3'],
+    ['cities', 'CITIES', 'M4 21V10h6M10 21V4h7v17M17 12h3v9M2 21h20M13.5 8.5v.01M13.5 12.5v.01M13.5 16.5v.01'],
+    ['states', 'STATE LINES', 'M4 4h16v10l-6 6H4z', 'dash'],
+    ['airspace', 'AIRSPACE', TURN + 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8', 'dash'],
+    ['airports', 'AIRPORTS', 'M9.5 11l.7 10h3.6l.7-10M6.5 5h11L16 11H8zM12 5V2'],
+    ['runways', 'RUNWAYS', 'M4 16.5L16.5 4 20 7.5 7.5 20zM9 15l2-2M13 11l2-2']]],
+  ['PLANES', JET, [
+    ['icons', 'PLANE SHAPES', JET],
+    ['tint', 'HEIGHT COLORS', 'M5 20v-5M12 20V4M19 20V10'],
+    ['labels', 'LABELS', 'M3.5 3.5h8.5l9 9-8.5 8.5-9-9zM8 8v.01'],
+    ['trails', 'TRAILS', 'M3.5 20.5v.01M7.5 16.5v.01M11.5 12.5v.01M21 3l-8.5 3.2 5.3 5.3z'],
+    ['course', 'COURSE LINES', 'M4 20L19.5 4.5M11 4h9v9'],
+    ['close', 'CLOSE CALLS', 'M12 3.5L22 20.5H2zM12 10v4.5M12 17.5v.01'],
+    ['mil', 'MILITARY', 'M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z']]],
+  ['HEIGHT', 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4', [['alt', 'HEIGHT FILTER', 'M3 4h18l-7 9v7l-4-2v-5z'], ['high'], ['low']]],
+  ['VIEW', 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6', [
+    ['tower', 'AIRPORT VIEW', 'M12 2v6M12 16v6M2 12h6M16 12h6M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
+    ['rings', 'RINGS', TURN + 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M12 12v.01'],
+    ['sweep', 'SWEEP', 'M12 12l6.4-6.4M21 12a9 9 0 1 1-9-9'],
+    ['glass', 'GLASS', TURN + 'M7.5 12A4.5 4.5 0 0 1 12 7.5'],
+    ['sound', 'SOUND', 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12'],
+    ['dim']]],
+  ['COLOR', 'M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3z', Object.keys(COLORS).map((name) => ['color', name, TURN + 'z'])],
+];
+const STEPS = { high: ['UP TO', move('high', -1), move('high', 1), () => `UP TO ${feet('high')} FT`], low: ['FROM', move('low', -1), move('low', 1), () => `FROM ${feet('low')} FT`],
+  dim: ['BRIGHTNESS', dim(.2), dim(-.2), () => `BRIGHT ${Math.round(100 - saved.dim * 100)}%`] };
+const quick = { on: false, group: 0 };
+function glyph(d, cls = '') {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); p.setAttribute('class', cls); s.append(p);
+  return s;
+}
+panel = $('quick');
+{
+  const arc = (r, a, b) => `M${r * Math.cos(rad(a))} ${r * Math.sin(rad(a))}A${r} ${r} 0 0 0 ${r * Math.cos(rad(b))} ${r * Math.sin(rad(b))}`;
+  for (const [r, a, b, cls] of [[350, 44, -44, 'band'], [366, 79, 50, 'tail']]) {
+    const s = glyph(arc(r, a, b), cls);
+    s.setAttribute('viewBox', '-395 -395 790 790'); s.setAttribute('class', 'track'); s.firstChild.setAttribute('pathLength', cls === 'tail' ? 1 : 100);
+    panel.append(s);
+  }
+}
+const FANS = GROUPS.map(([name, d, items], i) => {
+  const a = rad(44 - 22 * i), boxes = [[350 * Math.cos(a) - 29, 350 * Math.sin(a) - 29, 58, 58]];
+  panel = $('quick');
+  const tab = key('', 350 * Math.cos(a), 350 * Math.sin(a), 0, () => showQuick(true, i), 'group');
+  tab.append(glyph(d), name);
+  tab.style.animationDelay = 80 + i * 45 + 'ms';
+  const fan = document.createElement('div');
+  fan.className = 'fan';
+  panel.append(fan);
+  panel = fan;
+  items.forEach(([k, word, pic, cls], n) => {
+    const y = (n - (items.length - 1) / 2) * 50, x = Math.sqrt(297 ** 2 - y * y);   // the right end of each one follows the circle
+    if (STEPS[k]) {
+      const [what, less, more, say] = STEPS[k], p = document.createElement('p');
+      for (const [sign, dx, act, way] of [['\u2212', -50, less, 'lower'], ['+', 0, more, 'higher']]) key(sign, x + dx, y, 0, act, 'step').setAttribute('aria-label', `${what} ${way}`);
+      Object.assign(p.style, { left: 395 + x - 154 + 'px', top: 395 + y + 'px' });
+      fan.append(p);
+      refresh.push(() => { p.textContent = say(); p.style.color = k === 'dim' || saved.alt ? '' : 'var(--hint)'; });
+      boxes.push([x - 229, y - 22, 251, 44]);
+    } else {
+      const hue = k === 'color' && COLORS[word], b = key(word, x - 59, y, 0, hue ? () => { saved.color = word; save(); } : flick(k), hue ? 'item hue' : 'item'), pict = glyph(pic, cls);
+      if (hue) { pict.firstChild.setAttribute('fill', `hsl(${hue[0]},${hue[1]}%,${hue[2] - 10}%)`); pict.firstChild.setAttribute('stroke', 'none'); }
+      b.append(pict);
+      refresh.push(() => { const on = hue ? saved.color === word : saved[k]; b.classList.toggle('set', on); b.setAttribute('aria-pressed', on); });
+      boxes.push([x - 140, y - 22, 162, 44]);
+    }
+    [...fan.children].filter((c) => !c.style.animationDelay).forEach((c) => { c.style.animationDelay = (items.length - 1 - n) * 22 + 'ms'; });
+  });
+  return { tab, fan, boxes };
+});
+function showQuick(on, group = quick.group) {
+  Object.assign(quick, { on, group });
+  $('quick').classList.toggle('on', on); $('tune').classList.toggle('set', on); $('tune').setAttribute('aria-expanded', on);
+  FANS.forEach(({ tab, fan }, i) => { tab.classList.toggle('set', i === group); tab.setAttribute('aria-pressed', i === group); fan.classList.toggle('on', i === group); });
+}
+showQuick(false);
+$('tune').onclick = () => showQuick(!quick.on);
 
 // --- search: its own keyboard, because the case covers most of the iPad's ---
 panel = $('search');
@@ -857,8 +969,8 @@ async function goTo(p) {
 addEventListener('keydown', (e) => {                // a real keyboard works too
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('search').classList.contains('on')) {
-    const press = { '+': 'more', '=': 'more', '-': 'less', s: 'find', '/': 'find', m: 'menuOpen', n: 'mode' }[e.key.toLowerCase()], menu = $('menu').classList.contains('on');
-    if (e.key === 'Escape') { if (menu) $('menu').classList.remove('on'); else if (focus !== null) setFocus(null); else selected = null; }
+    const press = { '+': 'more', '=': 'more', '-': 'less', s: 'find', '/': 'find', m: 'menuOpen', n: 'mode', q: 'tune' }[e.key.toLowerCase()], menu = $('menu').classList.contains('on');
+    if (e.key === 'Escape') { if (menu) $('menu').classList.remove('on'); else if (quick.on) showQuick(false); else if (focus !== null) setFocus(null); else selected = null; }
     else if (menu) return;
     else if (e.key.toLowerCase() === 'f') { if (selected !== null || focus !== null) $('focus').click(); }
     else if (press) $(press).click();

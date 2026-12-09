@@ -20,7 +20,9 @@ USING IT
 - Start a flight and the radar switches to it by itself. With no flight running it shows real planes.
 - The power button blanks the screen and puts out the lamp. Tap anywhere to turn it back on. (Only the iPad's own
   button can switch the iPad off.)
-- MENU has four pages:
+- The button right of the power button opens the quick menu up the right side: MAP, PLANES, HEIGHT, VIEW and COLOR.
+  The radar stays in view while you switch things on and off. Tap the button again to put it away.
+- MENU has the same settings as four pages, plus SETUP:
     VIEW    middle of the scope (your plane, or the main airport nearby), rings, sweep, glass shine, sound, color,
             dimmer
     MAP     land and sea, rivers, highways, cities, state lines, airports, runways with their approach paths, and US

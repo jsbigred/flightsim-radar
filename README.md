@@ -8,9 +8,9 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|
 | ![Hood off](pictures/hood-off.png) | ![Home knob out](pictures/home-knob-out.png) | ![Controls](pictures/controls.png) |
 
-| Following one flight | Live traffic over New York | Centered on an airport, in amber | Search |
-|---|---|---|---|
-| ![Focus mode](pictures/radar-focus.jpg) | ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
+| Quick menu, in blue | Following one flight | Live traffic over New York | Centered on an airport, in amber | Search |
+|---|---|---|---|---|
+| ![Quick menu](pictures/radar-quick-menu.jpg) | ![Focus mode](pictures/radar-focus.jpg) | ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
 
 On a Mac:
 
@@ -43,6 +43,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Real planes** from adsb.lol when no sim is flying (500 requests a day, so about 2.7 hours of watching)
 - **Focus mode**: tap a plane and follow it. Shows its altitude, climb, speed, track, squawk and autopilot altitude, its type's engines, size, weight, landing speed and wake class, and its airline and route
 - **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
+- **Quick menu** that fans up the right edge of the scope, so you can change anything and watch it happen
 - **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
 - **Planes as little planes or as radar bars.** Nine shapes, from jumbo jets to helicopters, and they can be colored by height
 - **Center on** your plane or on the nearest big airport, like a tower's scope
