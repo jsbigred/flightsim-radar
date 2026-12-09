@@ -22,7 +22,7 @@ USING IT
   button can switch the iPad off.)
 - MENU has four pages:
     VIEW    middle of the scope (your plane, or the main airport nearby), rings, sweep, color, dimmer
-    MAP     coastlines, state lines, airports, runways with their approach paths, and US airspace (classes B, C, D)
+    MAP     coasts and lakes, state lines, airports, runways with their approach paths, and US airspace (classes B, C, D)
     PLANES  labels, trails, course lines, close calls (marks planes too near each other), military planes, and a
             height filter
     SETUP   line up the circle, flip the picture

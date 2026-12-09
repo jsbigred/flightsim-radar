@@ -1,4 +1,4 @@
-// Makes public/map.json: world coastlines and country borders (Natural Earth, public domain), US state lines (us-atlas),
+// Makes public/map.json: world coastlines, lakes (trimmed into data/lakes.json) and country borders (Natural Earth, public domain), US state lines (us-atlas),
 // airports (airport-data-js, CC BY 4.0), runways (OurAirports, public domain, trimmed into data/runways.json), US airspace (FAA, public domain, trimmed into data/airspace.json) and cities for the search (GeoNames, CC BY 4.0).
 const fs = require('node:fs'), path = require('node:path');
 const topojson = require('topojson-client');
@@ -15,12 +15,13 @@ const airports = require('airport-data-js');
     }
     return out;
   };
-  const coast = pieces(topojson.mesh(land, land.objects.land));
+  const rings = (list) => pieces({ coordinates: list.map((ring) => ring.map(([lat, lon]) => [lon, lat])) });
+  const coast = [...pieces(topojson.mesh(land, land.objects.land)), ...rings(require('./data/lakes.json'))];
   const world = require('world-atlas/countries-10m.json'), us = require('us-atlas/states-10m.json'), shared = (a, b) => a !== b;
   const borders = [...pieces(topojson.mesh(world, world.objects.countries, shared)), ...pieces(topojson.mesh(us, us.objects.states, shared))];
   const runways = require('./data/runways.json');
   // the controlled airspace around US airports: classes B, C and D
-  const airspace = require('./data/airspace.json').flatMap(([kind, ring]) => pieces({ coordinates: [ring.map(([lat, lon]) => [lon, lat])] }).map((p) => ({ kind, ...p })));
+  const airspace = require('./data/airspace.json').flatMap(([kind, ring]) => rings([ring]).map((p) => ({ kind, ...p })));
   const list = [];
   for (const [type, big] of [['large_airport', 2], ['medium_airport', 1], ['small_airport', 0]]) {
     for (const a of await airports.getAirportsByType(type)) {

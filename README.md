@@ -38,7 +38,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Real planes** from adsb.lol when no sim is flying (500 requests a day, so about 2.7 hours of watching)
 - **Focus mode**: tap a plane and follow it. Shows its altitude, climb, speed, track, squawk and autopilot altitude, its type's engines, size, weight, landing speed and wake class, and its airline and route
 - **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
-- **Menu on the scope** to turn each of these on or off: rings, sweep, coastlines, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
+- **Menu on the scope** to turn each of these on or off: rings, sweep, coastlines and lakes, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
 - **Center on** your plane or on the nearest big airport, like a tower's scope
 - **Seven colors**: green, yellow, amber, red, blue, purple, white
 - **Power button** that blanks the scope, and an amber lamp that shows through the console
@@ -60,4 +60,4 @@ Needs Node 24.
 
 ## Credits
 
-Live aircraft: [adsb.lol](https://adsb.lol) (ODbL). Aircraft sizes and US airspace: FAA (public domain). Aircraft names, airlines and routes: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0). Coastlines and country borders: Natural Earth. State lines: US Census Bureau. Runways: [OurAirports](https://ourairports.com) (public domain). Airports: airport-data-js (CC BY 4.0). Cities: GeoNames (CC BY 4.0). SimConnect: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
+Live aircraft: [adsb.lol](https://adsb.lol) (ODbL). Aircraft sizes and US airspace: FAA (public domain). Aircraft names, airlines and routes: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0). Coastlines, lakes and country borders: Natural Earth. State lines: US Census Bureau. Runways: [OurAirports](https://ourairports.com) (public domain). Airports: airport-data-js (CC BY 4.0). Cities: GeoNames (CC BY 4.0). SimConnect: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
