@@ -1,0 +1,45 @@
+# Builds the Mac version and tries it on a real Mac. Start it by hand from the Actions tab.
+name: Mac version
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run map && npm test && npm run build:mac
+      - name: Unzip it the way a Mac does, marked as downloaded
+        run: |
+          mkdir "$HOME/Demo" && cd "$HOME/Demo"
+          ditto -xk "$GITHUB_WORKSPACE/dist/Flight Sim Radar for Mac.zip" .
+          xattr -r -w com.apple.quarantine "0083;00000000;Safari;" "Flight Sim Radar for Mac"
+          ls -lR "Flight Sim Radar for Mac" | head -30
+          codesign -dv --verbose=2 "Flight Sim Radar for Mac/program/node" 2>&1 | grep -E "Authority|flags|TeamIdentifier"
+          codesign --verify --strict --test-requirement="=notarized" "Flight Sim Radar for Mac/program/node" && echo "Node is notarized by Apple" || echo "NODE IS NOT NOTARIZED"
+          spctl --status || true
+      - name: Start it
+        run: |
+          cd "$HOME/Demo/Flight Sim Radar for Mac"
+          ("./Start Radar.command" > "$HOME/radar.log" 2>&1 &)
+          for i in $(seq 40); do curl -s -o /dev/null http://localhost:8765 && break; sleep 0.5; done
+          curl -sf http://localhost:8765 | grep '<title>Radar</title>'
+          curl -sf 'http://localhost:8765/map?lat=33.64&lon=-84.43' | head -c 100; echo
+          (curl -sN --max-time 15 http://localhost:8765/events || true) | grep -o '"source":"[^"]*"' | uniq -c
+          lsof -nP -iTCP:8765 -sTCP:LISTEN
+          lsof -nP -iTCP:8765 -sTCP:LISTEN | grep -q '127.0.0.1:8765'
+          curl -sf -H 'content-type: application/json' -d '{"lat":40.7,"lon":-74,"label":"New York"}' http://localhost:8765/goto
+          grep -q 'New York' program/config.json && echo "remembers the place"
+          cat "$HOME/radar.log"
+          sleep 8; screencapture -x "$HOME/screen.png" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            dist/Flight Sim Radar for Mac.zip
+            ~/screen.png

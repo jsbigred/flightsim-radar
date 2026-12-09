@@ -1,6 +1,6 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
 const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
-const sources = require('./sources.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall } = require('./planes.js');
+const sources = require('./sources.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf } = require('./planes.js'), { prepare, nearby } = require('./map.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
 
@@ -14,18 +14,6 @@ function loadConfig() {
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error('config.json: realPlanesNear needs lat and lon numbers');
   if (!(Number.isInteger(c.port) && c.port > 0 && c.port < 65536)) throw new Error('config.json: port must be a number from 1 to 65535');
   return c;
-}
-
-// Coastline, border and airspace pieces, airports and runways near a point.
-function nearby(map, lat, lon, deg = 2) {
-  const wide = deg / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
-  const dLon = (x) => ((x - lon + 540) % 360) - 180;
-  const near = (list) => list.filter(({ box: [s, w, n, e] }) => s < lat + deg && n > lat - deg && (dLon(w) < wide && dLon(e) > -wide)), lines = (list) => near(list).map((c) => c.pts);
-  return {
-    coast: lines(map.coast), borders: lines(map.borders), airspace: near(map.airspace).map(({ kind, pts }) => [kind, pts]),
-    runways: map.runways.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
-    airports: map.airports.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
-  };
 }
 
 // Body of a "go to" request: {lat, lon, label}, or {home: true} to go back to the flight. Throws if it isn't one.
@@ -120,7 +108,7 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
 
 function main() {
   const config = loadConfig(), clients = new Set();
-  const sims = [sources.msfs(), sources.xplane()];
+  const sims = process.platform === 'win32' ? [sources.msfs(), sources.xplane()] : [sources.xplane()];   // Microsoft's sim is Windows only
   const simRunning = () => sims.some((s) => s.get());
   let away = false;   // looking at another place in the middle of a flight
   const live = sources.live({ place: config.realPlanesNear, wanted: () => clients.size > 0 && (away || !simRunning()) });
@@ -138,7 +126,7 @@ function main() {
     return found;
   };
   const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), em: p.em, fixed: p.fixed, var: Math.round(p.var || 0),
-    reg: p.reg || undefined, sq: p.sq || undefined, mil: p.mil || undefined, set: p.set || undefined });
+    kind: kindOf(p.type) || p.kind || undefined, reg: p.reg || undefined, sq: p.sq || undefined, mil: p.mil || undefined, set: p.set || undefined });
   let real = false;      // showing real planes, not a sim's
   const look = makeDetails();
   const snapshot = () => {
@@ -152,12 +140,14 @@ function main() {
     }
     return { source: null, flying, own: null, planes: [] };
   };
-  const map = JSON.parse(asset('map.json'));
+  const map = prepare(JSON.parse(asset('map.json')));
   const server = createServer({ map, snapshot, clients, goTo, follow, details: (call, type) => look(call, type, real && live.has(call)), search: makeSearch(map.cities, map.airports) });
   server.on('error', (e) => fatal(e.code === 'EADDRINUSE' ? new Error(`Port ${config.port} is already in use. Is the radar already running? If not, change "port" in config.json.`) : e));
-  server.listen(config.port, '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
+  const alone = config.onlyThisComputer === true;   // the Mac version starts out this way: no iPad, and nobody else on the network can see it
+  server.listen(config.port, alone ? '127.0.0.1' : '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
     const ips = Object.entries(os.networkInterfaces()).filter(([n]) => !/vEthernet|VMware|VirtualBox|Tailscale|WSL/i.test(n)).flatMap(([, a]) => a)
       .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
+    if (alone) return console.log(`\n  FLIGHT SIM RADAR\n\n  Open in your browser:\n\n      http://localhost:${config.port}\n\n  RUNNING. Close this window to stop the radar.\n`);
     console.log('\n  FLIGHT SIM RADAR\n\n  On the iPad, open Safari and go to:\n');
     for (const a of ips) console.log(`      http://${a.address}:${config.port}`);
     console.log(`\n  If that address keeps changing, try this one instead:\n\n      http://${os.hostname().toLowerCase()}.local:${config.port}`);

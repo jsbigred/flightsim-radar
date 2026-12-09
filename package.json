@@ -1,6 +1,6 @@
 {
   "name": "flightsim-radar",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Old-school radar scope on an iPad, fed by a flight simulator on the PC",
   "main": "server.js",
@@ -12,7 +12,8 @@
     "prestart": "node build-map.js",
     "start": "node server.js",
     "test": "node --test --test-force-exit test.js",
-    "build": "node build-map.js && node build-exe.js"
+    "build": "node build-map.js && node build-exe.js",
+    "build:mac": "node build-mac.js"
   },
   "dependencies": {
     "node-simconnect": "^4.2.1"

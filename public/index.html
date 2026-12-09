@@ -13,16 +13,36 @@
   :root { --green: #4dff88; --edge: #1f7a44; --soft: #3fbf74; --hint: #2f8f58; --panel: #03140a; --glass: rgba(0,24,10,.82); --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; touch-action: none; position: fixed; inset: 0; }
-  body.flip #stage { transform: rotate(180deg); }
-  #stage { position: absolute; inset: 0; font-family: var(--mono); }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; font-family: var(--mono); }
   canvas { position: absolute; border-radius: 50%; }
+  #ring { pointer-events: none; display: none; }
+  #glass { position: absolute; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 46px rgba(0,0,0,.75);
+    background: radial-gradient(ellipse 58% 34% at 34% 14%, rgba(255,255,255,.04), transparent 72%), radial-gradient(circle, transparent 60%, rgba(0,0,0,.5) 100%), repeating-linear-gradient(rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
   #lamp { position: absolute; width: 68px; height: 68px; border-radius: 50%; background: radial-gradient(#fff2c4, #ffb400 60%); opacity: .12; }
   #lamp.on { opacity: 1; }
+  body.wide { background: radial-gradient(circle, #bfae86 30%, #9c8b64 100%); }
+  body.wide #lamp { opacity: 1; background: radial-gradient(#6b5526, #3a2c10 60%); box-shadow: 0 0 0 7px #17171a, 0 2px 10px 6px rgba(0,0,0,.4); }
+  body.wide #lamp.on, body.wide #lamp.wait { background: radial-gradient(#fff2c4, #ffb400 60%); box-shadow: 0 0 0 7px #17171a, 0 0 50px 16px rgba(255,180,0,.45); }
+  #deck { display: none; }
+  body.roomy #deck { display: block; }
+  #deck > * { position: absolute; transform: translate(-50%, -50%); }
+  #deck p { margin: 0; font: 600 13px/1.5 Helvetica, Arial, sans-serif; color: #17171a; text-align: center; white-space: pre; }
+  #plate { background: #17171a; color: #e9e2cf; border-radius: 6px; padding: 9px 16px; box-shadow: 0 2px 5px rgba(0,0,0,.45), inset 0 0 0 1px #3a3a40; }
+  #deck #plate { color: #e9e2cf; }
+  #knob { width: 132px; height: 132px; border-radius: 50%; border: 0; background: none; padding: 0; }
+  #knob svg { width: 132px; height: 132px; display: block; filter: drop-shadow(0 4px 5px rgba(0,0,0,.5)); }
+  #pointer { transform-origin: 0 0; transition: transform .22s cubic-bezier(.3,1.5,.6,1); }
+  .handle { width: 26px; height: 250px; border-radius: 6px; background: linear-gradient(90deg, #0c0c0e, #2a2a2e 22%, #d8d8d8 34%, #2a2a2e 42%, #1a1a1d 58%, #d8d8d8 66%, #2a2a2e 78%, #0c0c0e); box-shadow: 3px 6px 9px rgba(0,0,0,.45); }
   #lamp.wait { opacity: 1; animation: blink 1.6s steps(2, jump-none) infinite; }
   @keyframes blink { to { opacity: .12; } }
   button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: var(--glass); border: 1.5px solid var(--edge); border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
   .pill { width: 96px; height: 44px; font-size: 14px; }
-  button:active { background: var(--edge); color: #fff; }
+  button { transition: background .14s, box-shadow .14s, color .14s; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 0 14px var(--halo), 0 2px 6px rgba(0,0,0,.4); }
+  @media (hover: hover) { button { cursor: pointer; } button:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 18px var(--halo), 0 0 14px var(--halo); } #c { cursor: crosshair; } }
+  button:active { background: var(--edge); color: #fff; box-shadow: inset 0 0 18px var(--halo), 0 0 22px var(--halo); }
+  #knob, #knob:hover:not(:disabled), #knob:active, .panel .swatch { box-shadow: none; background-color: transparent; }
+  @keyframes appear { from { opacity: 0; } }
+  .panel.on, .page.on { animation: appear .18s ease-out; }
   #power { width: 42px; height: 42px; border-radius: 50%; }
   #power svg { width: 22px; height: 22px; display: block; margin: auto; }
   .panel button.set { background: var(--edge); color: #fff; }
@@ -51,7 +71,18 @@
 </head>
 <body>
 <div id="stage">
+  <div id="deck">
+    <p id="plate">PPI DISPLAY   FA-8968
+AIRPORT SURVEILLANCE RADAR</p>
+    <p id="lampName">OPERATE</p>
+    <p id="knobName">RANGE SELECT</p>
+    <p id="r6">6</p><p id="r10">10</p><p id="r20">20</p><p id="r30">30</p><p id="r60">60</p>
+    <button id="knob" aria-label="Change the range"><svg viewBox="-60 -60 120 120"><g id="pointer"><path d="M0-54C9-38 38-28 38 2A38 38 0 1 1-38 2C-38-28-9-38 0-54Z" fill="#d8b125" stroke="#7d6410" stroke-width="2"/><path d="M0-48L5-34H-5Z" fill="#17171a"/><circle r="23" fill="#e3bf3b" stroke="#a98818" stroke-width="2"/></g></svg></button>
+    <div id="handleL" class="handle"></div><div id="handleR" class="handle"></div>
+  </div>
+  <canvas id="ring"></canvas>
   <canvas id="c" aria-label="Radar scope"></canvas>
+  <div id="glass"></div>
   <div id="lamp" aria-hidden="true"></div>
   <button id="less" aria-label="Show a smaller area">&minus;</button>
   <div id="range"></div>
@@ -69,25 +100,31 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const canvas = $('c'), g = canvas.getContext('2d');
+const canvas = $('c'), scope = canvas.getContext('2d');
+const sheet = document.createElement('canvas'), chart = sheet.getContext('2d'), EDGE = 16;   // the map, kept as a picture a little bigger than the scope, so it's only drawn when it has to move
+let g = scope;
 const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10 };   // nautical miles shown, as on the case's RANGE SELECT knob: miles between rings
 const RANGES = Object.keys(MARKS).map(Number);
 const SWEEP = 4800;                                // ms per turn: airport radars turn at 12.5 rpm
 // name: hue, saturation, lightness
 const COLORS = { GREEN: [140, 100, 65], YELLOW: [56, 100, 62], AMBER: [38, 100, 64], RED: [6, 100, 64], BLUE: [205, 100, 68], PURPLE: [280, 100, 76], WHITE: [200, 20, 90] };
-const color = {};
+const color = {}, bloom = document.createElement('canvas');   // bloom: the glow round a fresh echo
 function paint(name) {
   const [h, s, l] = COLORS[name], hsl = (k, light, hue = h) => `hsl(${hue},${s * k}%,${light}%)`, css = document.documentElement.style;
-  Object.assign(color, { ink: `${h},${s}%,${l}%`, map: `${h + 20},${s * .5}%,45%`, glow: hsl(.7, 7), edge: hsl(.7, 2.5), back: `${h},${s}%,5%`, alarm: name === 'RED' ? '#fff' : '#ff5a46' });
-  for (const [k, v] of Object.entries({ green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)` })) css.setProperty('--' + k, v);
+  Object.assign(color, { ink: `${h},${s}%,${l}%`, map: `${h + 20},${s * .5}%,60%`, land: [hsl(.6, 10.5), hsl(.6, 6)], water: [hsl(.8, 4.5, h + 34), hsl(.8, 2, h + 34)], wet: `${h + 34},${s * .6}%,58%`, road: `${h - 8},${s * .34}%,60%`, town: `${h},${s * .3}%,80%`, glow: hsl(.7, 7), edge: hsl(.7, 2.5), back: `${h},${s}%,5%`, alarm: name === 'RED' ? '#fff' : '#ff5a46' });
+  bloom.width = bloom.height = 64;
+  const b = bloom.getContext('2d'), soft = b.createRadialGradient(32, 32, 2, 32, 32, 32);
+  soft.addColorStop(0, `hsla(${color.ink},.55)`); soft.addColorStop(.35, `hsla(${color.ink},.16)`); soft.addColorStop(1, `hsla(${color.ink},0)`);
+  b.fillStyle = soft; b.fillRect(0, 0, 64, 64);
+  for (const [k, v] of Object.entries({ halo: `hsla(${color.ink},.13)`, green: hsl(1, l), edge: hsl(.6, 30), soft: hsl(.5, 50), hint: hsl(.5, 37), panel: hsl(.75, 4.5), glass: `hsla(${color.back},.82)` })) css.setProperty('--' + k, v);
 }
 const rgba = (a) => `hsla(${color.ink},${a})`;
 const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 
 // --- settings, kept on each iPad ---
 const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false,
-  tower: false, color: 'GREEN', rings: true, sweep: true, coast: true, states: true, airports: true, runways: true, airspace: false,
-  labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
+  tower: false, color: 'GREEN', rings: true, sweep: true, glass: true, sound: false, coast: true, rivers: true, roads: true, cities: true, states: true, airports: true, runways: true, airspace: false,
+  icons: true, tint: false, labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
 let saved = { ...DEFAULTS };
 try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
 if (!Object.hasOwn(COLORS, saved.color)) saved.color = DEFAULTS.color;
@@ -95,18 +132,38 @@ if (!RANGES.includes(saved.range)) saved.range = DEFAULTS.range;
 const save = () => { try { localStorage.radar = JSON.stringify(saved); } catch {} layout(); refresh.forEach((f) => f()); };
 
 // --- layout: the case shows a circle of 76 mm radius; a 10.2" iPad has 132 points per inch, so 395 points ---
-let R = 100, W = 0;
+let R = 100, W = 0, Z = 1;                         // Z: everything is shrunk or grown by this to fit the window
+const RING = 50;
 function layout() {
-  const w = innerWidth, h = innerHeight;
-  R = Math.max(120, Math.min(395, Math.min(w, h) / 2 - 2) + saved.dr);
-  const cx = w / 2 + saved.dx, cy = h / 2 + saved.dy, dpr = Math.min(2, devicePixelRatio || 1);
+  const wide = innerWidth > innerHeight;            // a computer, not an iPad in the case: draw the case's front as well
+  Z = Math.min(wide ? 1.7 : 1, Math.min(innerWidth, innerHeight) / (2 * (397 + (wide ? RING + 8 : 0))));
+  const w = innerWidth / Z, h = innerHeight / Z;
+  Object.assign($('stage').style, { width: w + 'px', height: h + 'px', transform: (saved.flip ? `translate(${innerWidth}px,${innerHeight}px) rotate(180deg) ` : '') + `scale(${Z})` });
+  R = Math.max(120, 395 + (wide ? 0 : saved.dr));
+  const cx = w / 2 + (wide ? 0 : saved.dx), cy = h / 2 + (wide ? 0 : saved.dy), dpr = Math.max(1, Math.min(2.4, (devicePixelRatio || 1) * Z));
   W = 2 * R;
   canvas.width = canvas.height = Math.round(W * dpr);
-  canvas.style.cssText = `width:${W}px;height:${W}px;left:${cx - R}px;top:${cy - R}px`;
-  g.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
+  const here = `width:${W}px;height:${W}px;left:${cx - R}px;top:${cy - R}px`;
+  canvas.style.cssText = here;
+  $('glass').style.cssText = here + (saved.glass ? '' : ';display:none');
+  scope.setTransform(dpr, 0, 0, dpr, R * dpr, R * dpr);
+  sheet.width = sheet.height = Math.round((W + 2 * EDGE) * dpr);
+  chart.setTransform(dpr, 0, 0, dpr, (R + EDGE) * dpr, (R + EDGE) * dpr);
+  chartAt = null;
   const put = (el, x, y) => { el.style.left = cx + x + 'px'; el.style.top = cy + y + 'px'; };
-  const k = Math.min(1, (Math.min(w, h) / 2 - 2) / 395);
-  put($('lamp'), -366 * k - 34, 428 * k - 34);      // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
+  const side = w / 2 - R - RING, mx = R + RING + side / 2;   // the panel either side of the ring
+  document.body.classList.toggle('wide', wide);
+  document.body.classList.toggle('roomy', wide && side > 190);
+  if (wide) {
+    drawRing($('ring'), cx, cy, dpr);
+    put($('lamp'), (side > 100 ? -mx : 34 - w / 2 + 14) - 34, 236 - 34); put($('lampName'), -mx, 296);
+    put($('plate'), -mx, -270); put($('knob'), mx, 210); put($('knobName'), mx, 310); put($('handleL'), -w / 2 + 34, 0); put($('handleR'), w / 2 - 34, 0);
+    RANGES.forEach((m, i) => put($('r' + m), mx + 84 * Math.sin(rad(i * 36 - 72)), 210 - 84 * Math.cos(rad(i * 36 - 72))));
+    $('pointer').style.transform = `rotate(${RANGES.indexOf(saved.range) * 36 - 72}deg)`;
+  } else {
+    $('ring').style.display = 'none';
+    put($('lamp'), -366 - 34, 428 - 34);            // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
+  }
   put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
   put($('power'), 0, R * .915);
   put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);
@@ -120,17 +177,38 @@ function layout() {
   $('mode').disabled = still;
   paint(saved.color);
   $('dim').style.opacity = saved.dim;
-  document.body.classList.toggle('flip', saved.flip);
+}
+// the compass ring round the scope, which on the iPad is part of the printed case
+function drawRing(c, cx, cy, dpr) {
+  const O = R + RING, half = O + 6, d = c.getContext('2d');
+  c.style.cssText = `display:block;width:${2 * half}px;height:${2 * half}px;left:${cx - half}px;top:${cy - half}px`;
+  c.width = c.height = Math.round(2 * half * dpr);
+  d.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  const disc = (r, style) => { d.fillStyle = style; d.beginPath(); d.arc(0, 0, r, 0, 7); d.fill(); };
+  const lit = d.createLinearGradient(-O, -O, O, O);
+  lit.addColorStop(0, '#3a3a3f'); lit.addColorStop(.45, '#161618'); lit.addColorStop(1, '#050506');
+  disc(half, 'rgba(0,0,0,.3)'); disc(O, lit); disc(R + 36, '#8f7f5a'); disc(R + 35, '#131315'); disc(R + 2, '#000');
+  for (let a = 0; a < 360; a += 2) {
+    const big = a % 10 === 0;
+    d.save(); d.rotate(rad(a)); d.fillStyle = '#d8b125'; d.fillRect(-.7, -R - (big ? 14 : 9), 1.4, big ? 11 : 6);
+    if (big) { d.font = '600 13px Helvetica, Arial, sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; d.fillText(a, 0, -R - 25); }
+    d.restore();
+  }
 }
 addEventListener('resize', layout);
 const step = (d) => { saved.range = RANGES[Math.min(RANGES.length - 1, Math.max(0, RANGES.indexOf(saved.range) + d))]; repaint(); save(); };
 $('less').onclick = () => step(-1);
 $('more').onclick = () => step(1);
+$('knob').onclick = () => { if (saved.range === RANGES[RANGES.length - 1]) { saved.range = RANGES[0]; repaint(); save(); } else step(1); };
+let wheeled = 0;
+addEventListener('wheel', (e) => { const t = performance.now(); if (Math.abs(e.deltaY) > 3 && t - wheeled > 220 && !document.querySelector('.panel.on') && !off) { wheeled = t; step(Math.sign(e.deltaY)); } }, { passive: true });
 $('mode').onclick = () => { saved.headUp = !saved.headUp; repaint(); save(); };
 
 // --- data from the PC ---
 let own = null, source = null, place = '', flying = false, heard = 0, selected = null;
-let focus = null, facts = null, wanted = null, note = '', noteUntil = 0;   // the plane being followed, what's known about it, one to follow once it shows up
+let focus = null, facts = null, wanted = null, note = '', noteUntil = 0, focusAt = 0;
+const dials = {};               // the numbers on the focus cards, as they roll   // the plane being followed, what's known about it, one to follow once it shows up
+const mine = { now: null, at: 0 };   // our own plane, or the place being watched
 const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
 let es;
 let off = false;
@@ -138,8 +216,8 @@ function connect() { if (es) es.close(); es = new EventSource('/events'); es.onm
 function report(e) {
   const d = JSON.parse(e.data), t = performance.now();
   heard = t;
-  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = null; if (focus !== null) setFocus(null, true); }
-  source = d.source; place = d.place || ''; flying = d.flying; own = d.own;
+  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = mine.pos = null; if (focus !== null) setFocus(null, true); }
+  source = d.source; place = d.place || ''; flying = d.flying; own = d.own; mine.now = own; mine.at = t;
   $('back').style.visibility = flying ? 'visible' : 'hidden';
   for (const p of d.planes) {
     const k = planes.get(p.id);
@@ -157,7 +235,7 @@ const here = () => target() || own;
 const tell = (what) => fetch('/follow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) });
 function setFocus(id, quiet) {
   const had = focus;
-  focus = id; facts = hub = null; hubAt = 0;
+  focus = id; facts = hub = null; hubAt = 0; focusAt = performance.now(); for (const n of Object.keys(dials)) delete dials[n];
   if (id !== null) wanted = null;
   if (had !== null && had !== id && planes.get(had)) planes.get(had).trail.splice(0, 99);
   if (!quiet && source === 'REAL PLANES' && (id !== null || had !== null)) tell({ id }).catch(() => {});   // so the PC asks for the planes around it
@@ -189,13 +267,13 @@ function pickLeg(route) {
 }
 $('focus').onclick = () => setFocus(focus !== null && (selected === null || selected === focus) ? null : selected);
 
-let map = { coast: [], borders: [], airspace: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
+let map = { land: [], lakes: [], coast: [], rivers: [], roads: [], cities: [], borders: [], airspace: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
 async function loadMap() {
   const me = here();
   if (mapBusy || (mapAt && Math.hypot(me.lat - mapAt.lat, dLon(me.lon, mapAt.lon) * Math.cos(rad(me.lat))) < .5)) return;
   mapBusy = true;
   const at = { lat: me.lat, lon: me.lon };
-  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; } } catch {}
+  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; chartAt = null; } } catch {}
   mapBusy = false;
 }
 
@@ -214,29 +292,98 @@ function findHub(t) {
 // --- geometry: miles from the middle, turned to the display, then pixels ---
 const dLon = (a, b) => mod(a - b + 180, 360) - 180;
 // the case's compass rose is magnetic, like a real one's; real planes are shown to true north
-const turn = () => (!own ? 0 : target() ? (saved.headUp ? target().hdg : own.var || 0) : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
+const turn = () => facing;
+const aim = () => (!own ? 0 : target() ? (saved.headUp ? target().hdg : own.var || 0) : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
 let mid = null;                                    // what's in the middle: us, the airport, or the plane in focus
 let P = 1, cosT = 1, sinT = 0, cosLat = 1;
+let eye = null, eyeKey = '', gap = { lat: 0, lon: 0 }, zoom = saved.range, facing = 0;   // the view, which glides to wherever it should be
 function xy(lat, lon) {
-  const e = dLon(lon, mid.lon) * 60 * cosLat, n = (lat - mid.lat) * 60, k = P / saved.range;
+  const e = dLon(lon, eye.lon) * 60 * cosLat, n = (lat - eye.lat) * 60, k = P / zoom;
   return [(e * cosT - n * sinT) * k, -(e * sinT + n * cosT) * k];
 }
+const ease = (dt, ms) => 1 - Math.exp(-dt / ms);
+// The PC reports once a second. In between, k.pos is where k.now has got to since.
+function slide(k, t, dt) {
+  const p = k.now, d = (p.gs || 0) * Math.max(0, Math.min(3000, t - k.at)) / 3.6e6 / 60, h = rad(p.hdg || 0);
+  const lat = p.lat + d * Math.cos(h), lon = p.lon + d * Math.sin(h) / Math.max(.05, Math.cos(rad(p.lat)));
+  if (k.seen !== p) {                               // close the gap to a new report gently, unless it's a jump
+    k.off = k.pos ? [k.pos.lat - lat, dLon(k.pos.lon, lon)] : [0, 0];
+    if (Math.hypot(...k.off) > .05) k.off = [0, 0];
+    k.seen = p;
+  }
+  const keep = 1 - ease(dt, 450);
+  k.off[0] *= keep; k.off[1] *= keep;
+  k.pos = { lat: lat + k.off[0], lon: lon + k.off[1] };
+}
+function look(dt) {
+  const f = target(), c = f ? planes.get(focus).pos : mid === own ? mine.pos : mid, key = f ? 'plane ' + focus : mid === own ? 'own ' + source + place : 'hub ' + hub.name;
+  if (key !== eyeKey) {
+    gap = eye ? { lat: eye.lat - c.lat, lon: dLon(eye.lon, c.lon) } : { lat: 0, lon: 0 };
+    if (Math.hypot(gap.lat, gap.lon) > 3) gap = { lat: 0, lon: 0 };
+    eyeKey = key;
+  }
+  const keep = 1 - ease(dt, 190);
+  gap.lat *= keep; gap.lon *= keep;
+  eye = { lat: c.lat + gap.lat, lon: c.lon + gap.lon };
+  zoom = Math.abs(zoom / saved.range - 1) < .003 ? saved.range : zoom * (saved.range / zoom) ** ease(dt, 120);
+  const off = mod(aim() - facing + 180, 360) - 180;
+  facing = mod(facing + (Math.abs(off) < .05 ? off : off * ease(dt, 160)), 360);
+  cosLat = Math.cos(rad(eye.lat)); cosT = Math.cos(rad(facing)); sinT = Math.sin(rad(facing));
+}
+const spot = (k) => (saved.icons ? k.pos : k.shown);   // icons move all the time, bars only when the beam comes round
 const bearing = (x, y) => mod(Math.atan2(x, -y) * 180 / Math.PI, 360);     // on the display, 0 = up
 const passes = (p) => !saved.alt || !!p.em || (p.alt >= saved.low * 1000 && p.alt <= saved.high * 1000);
 
 function repaint() { const t = performance.now(); for (const k of planes.values()) { if (k.shown) { k.shown = k.now; k.shownAt = t; } } }
 
+const fingers = new Map();
+let pinch = 0, tapped = { id: null, t: 0 };
 canvas.addEventListener('pointerdown', (e) => {
-  if (!own || !mid) return;
-  const r = canvas.getBoundingClientRect(), s = saved.flip ? -1 : 1;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  if (fingers.size === 2) pinch = spread();
+});
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+addEventListener('pointermove', (e) => {
+  const q = fingers.get(e.pointerId);
+  if (!q) return;
+  q.x = e.clientX; q.y = e.clientY;
+  if (fingers.size !== 2 || !pinch) return;
+  const k = spread() / pinch;
+  if (k > 1.35 || k < .74) { step(k > 1 ? -1 : 1); pinch = spread(); }
+});
+addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); if (!fingers.size) pinch = 0; });
+addEventListener('pointerup', (e) => {
+  const q = fingers.get(e.pointerId);
+  fingers.delete(e.pointerId);
+  const pinched = pinch;
+  if (!fingers.size) pinch = 0;
+  if (!q || pinched || Math.hypot(q.x - q.x0, q.y - q.y0) > 14 || !own || !eye) return;
+  const r = canvas.getBoundingClientRect(), s = (saved.flip ? -1 : 1) / Z, t = performance.now();
   const x = s * (e.clientX - r.left - r.width / 2), y = s * (e.clientY - r.top - r.height / 2);
   let best = null, near = 34;
-  for (const [id, k] of planes) if (k.shown && passes(k.shown)) {
-    const [px, py] = xy(k.shown.lat, k.shown.lon), d = Math.hypot(px - x, py - y);
+  for (const [id, k] of planes) if (k.shown && k.pos && passes(k.shown)) {
+    const [px, py] = xy(spot(k).lat, spot(k).lon), d = Math.hypot(px - x, py - y);
     if (d < near && Math.hypot(px, py) < P) { near = d; best = id; }
   }
-  selected = best === selected ? null : best;
+  if (best !== null && best === tapped.id && t - tapped.t < 400) { selected = best; if (focus !== best) setFocus(best); }   // a double tap follows it
+  else { selected = best === selected ? null : best; if (selected !== null) beep(520, 70, .05, 'sine', 900); }
+  tapped = { id: best, t };
 });
+
+// --- sound, made here rather than played from files. Off until it's turned on in the menu ---
+let ears = null;
+function beep(hz, ms, loud = .05, shape = 'sine', to = hz, wait = 0) {
+  if (!saved.sound) return;
+  try {
+    ears ||= new AudioContext();
+    if (ears.state !== 'running') ears.resume();
+    const o = ears.createOscillator(), v = ears.createGain(), t = ears.currentTime + wait / 1000;
+    o.type = shape; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(to, t + ms / 1000);
+    v.gain.setValueAtTime(loud, t); v.gain.exponentialRampToValueAtTime(.0001, t + ms / 1000);
+    o.connect(v).connect(ears.destination); o.start(t); o.stop(t + ms / 1000);
+  } catch {}
+}
+addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button')) beep(1300, 28, .03, 'square', 700); });
 
 // --- drawing ---
 const mono = (size, weight = 400) => `${weight} ${size}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
@@ -248,10 +395,29 @@ function cuts([ax, ay], [bx, by], r) {               // does the line from a to 
   return Math.hypot(ax + k * dx, ay + k * dy) < r;
 }
 
+// the map is a picture that slides under the scope; it's drawn again only once it has slid too far, or turned, or zoomed
+let chartAt = null, chartKey = '';
+function drawChart() {
+  const key = `${hub && hub.name} ${saved.range}`;
+  let [dx, dy] = chartAt ? xy(chartAt.lat, chartAt.lon) : [0, 0];
+  if (!chartAt || key !== chartKey || chartAt.zoom !== zoom || Math.abs(mod(chartAt.facing - facing + 180, 360) - 180) > .12 || Math.hypot(dx, dy) > EDGE - 3) {
+    g = chart; drawMap(); g = scope;
+    chartAt = { ...eye, zoom, facing }; chartKey = key; dx = dy = 0;
+  }
+  g.drawImage(sheet, dx - R - EDGE, dy - R - EDGE, W + 2 * EDGE, W + 2 * EDGE);
+}
 function drawMap() {
-  const far = P * 1.1;
-  const trace = (lines, style, dash) => {
-    g.strokeStyle = style; g.lineWidth = 1.2; g.setLineDash(dash); g.beginPath();
+  const far = P * 1.1 + EDGE, full = R + EDGE;
+  const shade = ([a, b]) => { const c = g.createRadialGradient(0, 0, 0, 0, 0, full); c.addColorStop(0, a); c.addColorStop(1, b); return c; };
+  const fill = (rings, style) => {
+    g.fillStyle = style; g.beginPath();
+    for (const ring of rings) ring.forEach(([lat, lon], i) => { const [x, y] = xy(lat, lon); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+    g.fill('evenodd');
+  };
+  g.fillStyle = shade(saved.coast && mapAt ? color.water : [color.glow, color.edge]); g.fillRect(-full, -full, 2 * full, 2 * full);
+  if (saved.coast) { fill(map.land, shade(color.land)); fill(map.lakes, shade(color.water)); }
+  const trace = (lines, style, dash, wide = 1.3) => {
+    g.strokeStyle = style; g.lineWidth = wide; g.lineJoin = g.lineCap = 'round'; g.setLineDash(dash); g.beginPath();
     for (const line of lines) {
       let last = null;
       for (const [lat, lon] of line) {
@@ -263,13 +429,14 @@ function drawMap() {
     }
     g.stroke(); g.setLineDash([]);
   };
-  if (saved.states) trace(map.borders, `hsla(${color.map},.6)`, [10, 4, 2, 4]);
-  if (saved.coast) trace(map.coast, `hsla(${color.map},.55)`, []);
-  if (saved.airspace) for (const [kind, style, dash] of [['B', .8, []], ['C', .6, [8, 4]], ['D', .45, [3, 4]]]) trace(map.airspace.filter((a) => a[0] === kind).map((a) => a[1]), `hsla(${color.map},${style})`, dash);
-  if (target() && facts && facts.leg) {              // the way to where it's going
-    const p = target(), to = facts.leg.to, way = rad(course(p, to) - turn()), far = Math.min(miles(p, to) / saved.range, 3) * P;
-    g.strokeStyle = rgba(.5); g.lineWidth = 1.5; g.setLineDash([2, 7]); g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(way) * far, -Math.cos(way) * far); g.stroke(); g.setLineDash([]);
+  if (saved.rivers) trace(map.rivers, `hsla(${color.wet},.42)`, [], 1.1);
+  if (saved.roads) {
+    trace(map.roads.filter((q) => q[0] === 2).map((q) => q[1]), `hsla(${color.road},.3)`, [], 1);
+    trace(map.roads.filter((q) => q[0] === 1).map((q) => q[1]), `hsla(${color.road},.62)`, [], 1.9);
   }
+  if (saved.coast) trace(map.coast, `hsla(${color.wet},.85)`, [], 1.4);
+  if (saved.states) trace(map.borders, `hsla(${color.map},.85)`, [10, 4, 2, 4], 1.4);
+  if (saved.airspace) for (const [kind, style, dash] of [['B', .8, []], ['C', .6, [8, 4]], ['D', .45, [3, 4]]]) trace(map.airspace.filter((a) => a[0] === kind).map((a) => a[1]), `hsla(${color.map},${style})`, dash);
   const shows = (big) => (saved.range > 30 ? big === 2 : saved.range > 10 ? big >= 1 : true);
   if (saved.runways) for (const [name, aLat, aLon, bLat, bLon] of map.runways) {
     if (!shows(mapSize.get(name) || 0)) continue;
@@ -277,8 +444,8 @@ function drawMap() {
     if (Math.hypot(...a) > far || len < .5) continue;
     g.strokeStyle = rgba(.75); g.lineWidth = 2; g.lineCap = 'butt'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
     if (!hub || name !== hub.name) continue;        // the main airport also gets its approach paths, 10 miles out
-    const out = 10 * P / saved.range / len, dx = (b[0] - a[0]) * out, dy = (b[1] - a[1]) * out;
-    g.strokeStyle = rgba(.3); g.lineWidth = 1; g.setLineDash([P / saved.range, P / saved.range / 2]);
+    const out = 10 * P / zoom / len, dx = (b[0] - a[0]) * out, dy = (b[1] - a[1]) * out;
+    g.strokeStyle = rgba(.3); g.lineWidth = 1; g.setLineDash([P / zoom, P / zoom / 2]);
     for (const [q, s] of [[a, -1], [b, 1]]) { g.beginPath(); g.moveTo(...q); g.lineTo(q[0] + s * dx, q[1] + s * dy); g.stroke(); }
     g.setLineDash([]);
   }
@@ -287,14 +454,34 @@ function drawMap() {
     const [x, y] = xy(lat, lon);
     if (Math.hypot(x, y) > P - 8) continue;
     g.strokeStyle = rgba(.45); g.lineWidth = 1.2; g.strokeRect(x - 3.5, y - 3.5, 7, 7);
-    text(name, x, y + 13, 11, .45);
+    text(name, x, y + 13, 11, .6);
   }
+  if (saved.cities) {
+    const taken = [[0, 60 - R, 130], [0, R * .72, 150], [0, R * .85, 110]];   // clear of the readout and the buttons
+    g.font = '600 13px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [name, lat, lon] of map.cities) {    // biggest first
+      const [x, y] = xy(lat, lon);
+      if (Math.hypot(x, y) > P) continue;
+      const tw = g.measureText(name).width / 2;
+      if (Math.hypot(Math.abs(x) + tw, y - 12) > P - 14 || taken.some(([a, b, w]) => Math.abs(a - x) < w + tw + 26 && Math.abs(b - y) < 40)) continue;
+      taken.push([x, y, tw]);
+      g.fillStyle = `hsla(${color.town},.75)`; g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill();
+      g.fillStyle = `hsla(${color.town},.6)`; g.fillText(name, x, y - 12);
+      if (taken.length > 14) break;
+    }
+  }
+}
+function drawRoute() {                               // the way to where the plane in focus is going
+  if (!target() || !facts || !facts.leg) return;
+  const p = target(), to = facts.leg.to, way = rad(course(p, to) - turn()), far = Math.min(miles(p, to) / zoom, 3) * P, [x, y] = xy(planes.get(focus).pos.lat, planes.get(focus).pos.lon);
+  g.strokeStyle = rgba(.55); g.lineWidth = 1.6; g.setLineDash([2, 7]); g.lineDashOffset = -performance.now() / 60; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(way) * far, y - Math.cos(way) * far); g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
 }
 
 function drawScale() {
   g.lineWidth = 1; g.strokeStyle = rgba(.22);
   if (saved.rings) for (let m = MARKS[saved.range]; m < saved.range; m += MARKS[saved.range]) {
-    const r = P * m / saved.range;
+    const r = P * m / zoom;
+    if (r > P) continue;
     circle(r); g.stroke();
     text(m + '', r * .707 + 8, -r * .707 - 6, 11, .5);
   }
@@ -302,22 +489,60 @@ function drawScale() {
 
 function drawSweep(deg) {
   if (!saved.sweep) return;
-  for (let i = 0; i < 45; i++) {                    // fading wedge behind the beam
+  if (g.createConicGradient) {                      // fading wedge behind the beam
+    const c = g.createConicGradient(rad(deg - 90), 0, 0);
+    for (const [at, a] of [[0, 0], [.7, 0], [.85, .04], [.94, .12], [.985, .22], [1, .36]]) c.addColorStop(at, rgba(a));
+    g.fillStyle = c; circle(P); g.fill();
+  } else for (let i = 0; i < 45; i++) {
     g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, P, rad(deg - 90 - (i + 1) * 1.4), rad(deg - 90 - i * 1.4)); g.closePath();
     g.fillStyle = rgba(.16 * (1 - i / 45) ** 2); g.fill();
   }
-  g.strokeStyle = rgba(.8); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(P * Math.sin(rad(deg)), -P * Math.cos(rad(deg))); g.stroke();
+  g.lineCap = 'round';
+  for (const [w, a] of [[10, .07], [5, .16], [1.8, .95]]) { g.strokeStyle = rgba(a); g.lineWidth = w; g.beginPath(); g.moveTo(0, 0); g.lineTo(P * Math.sin(rad(deg)), -P * Math.cos(rad(deg))); g.stroke(); }
 }
 
 function drawOwn() {
-  const [x, y] = xy(own.lat, own.lon);
-  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round';
-  const f = target();
-  if (f) planeShape(0, 0, f.hdg);
-  else if (own.fixed || mid !== own) { g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); g.stroke(); }
+  const [x, y] = xy(mine.pos.lat, mine.pos.lon), f = target();
+  if (f) { const at = planes.get(focus).pos, [fx, fy] = xy(at.lat, at.lon); g.drawImage(bloom, fx - 46, fy - 46, 92, 92); marker(f, fx, fy, 1.75); }
+  else if (own.fixed || mid !== own) { const [a, b] = xy(mid.lat, mid.lon); g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(a - 7, b); g.lineTo(a + 7, b); g.moveTo(a, b - 7); g.lineTo(a, b + 7); g.stroke(); }
   if (own.fixed || Math.hypot(x, y) > P - 14) return;
-  if (mid !== own) text('YOU', x, y + 22, 13, 1, 600);
-  planeShape(x, y, own.hdg || 0);
+  if (mid !== own) text('YOU', x, y + 26, 13, 1, 600);
+  marker(own, x, y, 1.35);
+}
+const marker = (p, x, y, size) => { if (saved.icons) icon(p, x, y, size, '#f2fff6'); else planeShape(x, y, p.hdg || 0); };
+
+// --- plane icons, seen from above, nose up: half an outline from nose to tail, then any extra boxes (engines, propellers) ---
+const PICTURES = {
+  jet: [1.05, [[0, -12], [.9, -11.2], [1.5, -9.4], [1.5, -4.4], [11.6, 3.2], [11.6, 5], [1.5, 2.2], [1.2, 7.4], [4.7, 10], [4.7, 11.6], [0, 10.5]], [[3.7, -4.4, 1.7, 4]]],
+  heavy: [1.3, [[0, -12], [1.1, -11.2], [1.75, -9.2], [1.75, -4.6], [12, 3.6], [12, 5], [1.75, 2.4], [1.3, 7.4], [4.9, 10], [4.9, 11.6], [0, 10.5]], [[3.8, -4.8, 2.2, 4.4]]],
+  quad: [1.4, [[0, -12], [1.2, -11], [1.9, -9], [1.9, -4.6], [12.4, 4], [12.4, 5.4], [1.9, 2.6], [1.4, 7.4], [5.2, 10], [5.2, 11.6], [0, 10.5]], [[3.8, -4.4, 1.8, 3.8], [7.6, -1.2, 1.6, 3.6]]],
+  biz: [.92, [[0, -11.6], [.8, -10.2], [1.3, -8.2], [1.3, -1.4], [9.4, 4.2], [9.4, 5.6], [1.3, 3.2], [1.2, 3.8], [3, 3.8], [3, 7.4], [1.2, 7.4], [1, 9], [4.3, 10.4], [4.3, 11.8], [0, 11]], []],
+  prop: [.86, [[0, -9], [1, -8.4], [1.4, -6.6], [1.4, -4.9], [11, -4.4], [11, -1.5], [1.3, -1], [.8, 6], [4, 6.6], [4, 8.6], [.5, 8.4], [0, 9.4]], [[-3.6, -10, 7.2, 1]]],
+  twin: [.98, [[0, -11], [1, -10], [1.5, -8], [1.5, -3.6], [12, -2.2], [12, -.2], [1.5, 1.4], [1, 7.6], [4.8, 8.6], [4.8, 10.4], [0, 10]], [[3.8, -6, 2, 6], [2.2, -6.8, 5.2, .9]]],
+  heli: [.95, [[0, -8], [1.9, -6.6], [2.7, -3.8], [2.4, -.4], [1.1, 2.2], [.7, 8.8], [2.8, 9], [2.8, 10.3], [0, 10.6]], []],
+  fighter: [.98, [[0, -12], [.9, -9], [1.5, -5], [2.3, -2], [8.6, 5], [8.6, 6.8], [2.5, 6.2], [2.3, 7], [4.8, 9.8], [4.8, 11.2], [1.2, 10.4], [0, 10.8]], []],
+  glider: [.9, [[0, -7], [.9, -5.6], [1, -3], [14, -2.2], [14, -1], [.9, -.4], [.5, 7], [3, 7.4], [3, 8.6], [0, 8.4]], []],
+};
+for (const p of Object.values(PICTURES)) {
+  const path = new Path2D(), [, half, boxes] = p;
+  [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y])].forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+  path.closePath();
+  for (const [x, y, w, h] of boxes) { path.rect(x, y, w, h); if (x > 0) path.rect(-x - w, y, w, h); }
+  p.push(path);
+}
+function icon(p, x, y, size, style) {
+  const kind = Object.hasOwn(PICTURES, p.kind) ? p.kind : p.gs > 220 ? 'jet' : 'prop', [own, , , path] = PICTURES[kind];
+  g.save(); g.translate(x, y); g.rotate(rad((p.hdg || 0) - turn())); g.scale(size * own, size * own);
+  g.lineJoin = 'round'; g.lineWidth = 2.6; g.strokeStyle = `hsla(${color.back},.85)`; g.stroke(path);
+  g.fillStyle = style; g.fill(path);
+  if (kind === 'heli') { g.translate(0, -3); g.rotate(performance.now() / 70); g.lineWidth = 1.2; g.strokeStyle = style; g.beginPath(); g.moveTo(-10, 0); g.lineTo(10, 0); g.moveTo(0, -10); g.lineTo(0, 10); g.stroke(); }
+  g.restore();
+}
+const HEIGHTS = [[0, 14], [4000, 40], [12000, 95], [22000, 170], [32000, 215], [42000, 285]];   // feet: hue
+function ink(p, a) {
+  if (!saved.tint) return rgba(a);
+  const i = Math.max(1, HEIGHTS.findIndex(([h]) => p.alt < h)), [h0, c0] = HEIGHTS[p.alt >= 42000 ? 4 : i - 1], [h1, c1] = HEIGHTS[p.alt >= 42000 ? 5 : i];
+  return `hsla(${c0 + (c1 - c0) * Math.max(0, Math.min(1, (p.alt - h0) / (h1 - h0)))},95%,64%,${a})`;
 }
 function planeShape(x, y, hdg) {
   g.save();
@@ -333,21 +558,33 @@ function slash(x, y, half, width, style) {
   const r = Math.max(12, Math.hypot(x, y)), a = Math.atan2(y, x), w = half / r;
   g.strokeStyle = style; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, r, a - w, a + w); g.stroke();
 }
+function corners(x, y, h, style) {                   // the box round the chosen plane
+  g.strokeStyle = style; g.lineWidth = 1.8; g.lineCap = 'round'; g.beginPath();
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(x + a * h, y + b * (h - 6)); g.lineTo(x + a * h, y + b * h); g.lineTo(x + a * (h - 6), y + b * h); }
+  g.stroke();
+}
+function ripple(x, y, k, style, size) { g.globalAlpha = 1 - k; g.strokeStyle = style; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 12 + size * k, 0, 7); g.stroke(); g.globalAlpha = 1; }
+let lockId = null, lockAt = 0;
+const rung = new Set();
 const arrow = (p) => (p.vs > 300 ? '↑' : p.vs < -300 ? '↓' : ' ');
 function drawPlanes(t) {
-  const list = [];
+  const list = [], small = zoom > 40 ? .78 : zoom > 20 ? .9 : 1.05;
+  if (selected !== lockId) { lockId = selected; lockAt = t; }
   for (const [id, k] of planes) {
-    if (!k.shown || !passes(k.shown)) continue;
-    const [x, y] = xy(k.shown.lat, k.shown.lon), r = Math.hypot(x, y);
-    if (r > P - 4) continue;
-    list.push({ id, k, x, y, r, a: saved.sweep ? .35 + .65 * Math.max(0, 1 - (t - k.shownAt) / SWEEP) : .9, alarm: k.shown.em || '' });
+    if (!k.shown || !k.pos || !passes(k.shown)) continue;
+    const [x, y] = xy(spot(k).lat, spot(k).lon), r = Math.hypot(x, y);
+    if (r > P - 6) continue;
+    const fresh = saved.sweep ? Math.max(0, 1 - (t - k.shownAt) / SWEEP) : .5;
+    list.push({ id, k, x, y, r, fresh, a: saved.icons ? .62 + .38 * fresh : saved.sweep ? .35 + .65 * fresh : .9, alarm: k.shown.em || '' });
   }
   if (saved.close) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {   // CA: conflict alert
     const p = list[i].k.shown, q = list[j].k.shown;
     if (Math.abs(p.alt - q.alt) < 500 && apart(p, q) < 1.5) { list[i].alarm ||= 'CA'; list[j].alarm ||= 'CA'; }
   }
+  for (const q of list) if (q.alarm && !rung.has(q.id)) { rung.add(q.id); for (const n of [0, 1, 2]) { beep(880, 140, .07, 'square', 880, n * 340); beep(660, 140, .07, 'square', 660, n * 340 + 170); } }
+  for (const id of rung) if (!list.some((q) => q.id === id && q.alarm)) rung.delete(id);
   list.sort((a, b) => (b.id === selected) - (a.id === selected) || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
-  const taken = list.map(({ x, y }) => [x - 6, y - 6, 12, 12]);
+  const taken = list.map(({ x, y }) => (saved.icons ? [x - 9, y - 9, 18, 18] : [x - 6, y - 6, 12, 12]));
   // keep labels off the buttons, the top readout and the status line
   taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
   if (selected !== null || focus !== null) taken.push([-64, -R * .56 - 26, 128, 52]);
@@ -356,52 +593,68 @@ function drawPlanes(t) {
   for (const q of list) {
     const { k, x, y, a } = q, p = k.shown, sel = q.id === selected, mil = saved.mil && p.mil;
     if (q.id === focus) {                            // drawn in the middle, with the way it has come
-      if (k.trail.length) { g.strokeStyle = rgba(.5); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); for (const [lat, lon] of [...k.trail].reverse()) g.lineTo(...xy(lat, lon)); g.stroke(); }
+      if (k.trail.length) { g.strokeStyle = rgba(.5); g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); for (const [lat, lon] of [...k.trail].reverse()) g.lineTo(...xy(lat, lon)); g.stroke(); }
       continue;
     }
-    if (saved.trails) k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, rgba(a * .1 * (i + 1))); });
-    const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / saved.range);   // line = where it will be in a minute
-    if (saved.course) { g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
-    slash(x, y, 8, 5, q.alarm ? color.alarm : sel ? '#fff' : rgba(a));
-    if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x - 11, y - 11, 22, 22); }
-    if (mil) { g.strokeStyle = rgba(.9); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 13); g.lineTo(x + 13, y); g.lineTo(x, y + 13); g.lineTo(x - 13, y); g.closePath(); g.stroke(); }
+    if (saved.trails && saved.icons) {
+      const way = [...k.trail, [k.shown.lat, k.shown.lon]].map(([lat, lon]) => xy(lat, lon)).concat([[x, y]]);
+      g.lineCap = 'round';
+      for (let i = 1; i < way.length; i++) if (Math.hypot(...way[i - 1]) < P) { g.strokeStyle = ink(p, a * .55 * i / way.length); g.lineWidth = 1 + 1.6 * i / way.length; g.beginPath(); g.moveTo(...way[i - 1]); g.lineTo(...way[i]); g.stroke(); }
+    } else if (saved.trails) k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, ink(p, a * .1 * (i + 1))); });
+    const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / zoom);   // line = where it will be in a minute
+    if (saved.course) { g.strokeStyle = ink(p, a * (saved.icons ? .45 : .8)); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
+    if (q.fresh > .72) { g.globalAlpha = (q.fresh - .72) * 3; g.drawImage(bloom, x - 26, y - 26, 52, 52); g.globalAlpha = 1; }   // glows as the beam passes
+    const paintIt = q.alarm ? color.alarm : sel ? '#fff' : ink(p, a);
+    if (saved.icons) icon(p, x, y, small * (sel ? 1.2 : 1), paintIt); else slash(x, y, 8, 5, paintIt);
+    if (q.alarm) ripple(x, y, (t % 1500) / 1500, color.alarm, 34);
+    if (sel) {
+      const since = t - lockAt;
+      corners(x, y, (saved.icons ? 17 : 13) + 26 * Math.max(0, 1 - since / 260) ** 3, '#fff');
+      if (since < 700) ripple(x, y, Math.max(0, since) / 700, '#fff', 46);
+    }
+    if (mil) { g.strokeStyle = rgba(.9); g.lineWidth = 1.5; g.beginPath(); const m = saved.icons ? 17 : 13; g.moveTo(x, y - m); g.lineTo(x + m, y); g.lineTo(x, y + m); g.lineTo(x - m, y); g.closePath(); g.stroke(); }
     if ((labels >= 30 || !saved.labels) && !sel && !q.alarm) continue;
     const l1 = (p.call || p.type || '?') + (mil ? ' MIL' : '') + (q.alarm && ' ' + q.alarm), alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
     const l2 = p.type && t % 5000 > 3000 ? alt + p.type : speed;             // speed and type take turns, as on a controller's scope
     g.font = mono(13, 600);
     const tw = Math.max(...[l1, speed, alt + p.type].map((s) => g.measureText(s).width)), th = 30;
-    const spot = [[14, -th - 4], [14, 6], [-14 - tw, -th - 4], [-14 - tw, 6], [-tw / 2, -th - 14], [-tw / 2, 14]].map(([ox, oy]) => [x + ox, y + oy, tw, th])
-      .find((b) => [[b[0], b[1]], [b[0] + tw, b[1]], [b[0], b[1] + th], [b[0] + tw, b[1] + th]].every(([cx, cy]) => Math.hypot(cx, cy) < P - 2)
-        && !taken.some((o) => b[0] < o[0] + o[2] + 6 && b[0] + b[2] + 6 > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]));
+    const clear = (b) => [[b[0], b[1]], [b[0] + tw, b[1]], [b[0], b[1] + th], [b[0] + tw, b[1] + th]].every(([cx, cy]) => Math.hypot(cx, cy) < P - 2)
+      && !taken.some((o) => b[0] < o[0] + o[2] + 6 && b[0] + b[2] + 6 > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
+    const gapX = saved.icons ? 17 : 14, spots = [[gapX, -th - 4], [gapX, 6], [-gapX - tw, -th - 4], [-gapX - tw, 6], [-tw / 2, -th - gapX], [-tw / 2, gapX]].map(([ox, oy]) => [x + ox, y + oy, tw, th]);
+    const spot = [k.side || 0, 0, 1, 2, 3, 4, 5].map((n) => [n, spots[n]]).find(([, b]) => clear(b));   // stays where it was if it can
+    if (spot) k.side = spot[0];
     if (!spot) continue;                            // no clear space: the blip still shows
-    taken.push(spot); labels++;
-    const lx = Math.max(spot[0], Math.min(x, spot[0] + tw)), ly = spot[1] + th / 2 > y ? spot[1] : spot[1] + th, ld = Math.hypot(lx - x, ly - y);
-    if (ld > 9) { g.strokeStyle = rgba(a * .7); g.lineWidth = 1; g.beginPath(); g.moveTo(x + (lx - x) * 8 / ld, y + (ly - y) * 8 / ld); g.lineTo(lx, ly); g.stroke(); }
-    g.fillStyle = `hsla(${color.back},.7)`; g.fillRect(spot[0] - 2, spot[1], tw + 4, th);
-    if (!q.alarm) text(l1, spot[0], spot[1] + 8, 13, sel ? 1 : a, 600, 'left');
-    else if (t % 1000 < 650) { text('', 0, 0, 13, 1, 600, 'left'); g.fillStyle = color.alarm; g.fillText(l1, spot[0], spot[1] + 8); }
-    text(l2, spot[0], spot[1] + 23, 13, sel ? 1 : a * .85, 400, 'left');
+    const [, box] = spot;
+    taken.push(box); labels++;
+    const lx = Math.max(box[0], Math.min(x, box[0] + tw)), ly = box[1] + th / 2 > y ? box[1] : box[1] + th, ld = Math.hypot(lx - x, ly - y);
+    if (ld > (saved.icons ? 14 : 9)) { g.strokeStyle = rgba(a * .7); g.lineWidth = 1; g.beginPath(); g.moveTo(x + (lx - x) * (saved.icons ? 13 : 8) / ld, y + (ly - y) * (saved.icons ? 13 : 8) / ld); g.lineTo(lx, ly); g.stroke(); }
+    g.fillStyle = `hsla(${color.back},.72)`; g.beginPath(); rounded(box[0] - 4, box[1] - 1, tw + 8, th + 2, 4); g.fill();
+    if (!q.alarm) text(l1, box[0], box[1] + 8, 13, sel ? 1 : a, 600, 'left');
+    else if (t % 1000 < 650) { text('', 0, 0, 13, 1, 600, 'left'); g.fillStyle = color.alarm; g.fillText(l1, box[0], box[1] + 8); }
+    text(l2, box[0], box[1] + 23, 13, sel ? 1 : a * .85, 400, 'left');
   }
 }
 
+const rounded = (x, y, w, h, r) => (g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h));
+function card(x, y, w, h, a = .82) { g.fillStyle = `hsla(${color.back},${a})`; g.strokeStyle = rgba(.22); g.lineWidth = 1; g.beginPath(); rounded(x, y, w, h, 8); g.fill(); g.stroke(); }
 function drawReadout() {
   const P = R - 32;                                 // clear of the edge
   if (target()) return drawFocus(target(), -P + 4);
-  if (performance.now() < noteUntil) { g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-165, -P + 10, 330, 40); text(note, 0, -P + 30, 16, 1, 600); return; }
+  if (performance.now() < noteUntil) { card(-165, -P + 10, 330, 40); text(note, 0, -P + 30, 16, 1, 600); return; }
   const k = selected !== null && planes.get(selected);
   if (k && k.shown) {
     const p = k.now;
-    g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-165, -P + 10, 330, 70);
+    card(-165, -P + 10, 330, 70);
     text([p.call, p.type].filter(Boolean).join('  '), 0, -P + 24, 18, 1, 600);
     text(`${p.alt.toLocaleString('en-US')} ft${arrow(p)} ${p.gs} kt`, 0, -P + 46, 15);
     const b = mod(Math.round(bearing(...xy(p.lat, p.lon)) + turn() - (own.var || 0)) - 1, 360) + 1;
     text(`${String(b).padStart(3, '0')}\u00b0  ${apart(mid, p).toFixed(1)} NM${mid !== own ? ' from ' + hub.name : ''}`, 0, -P + 67, 15);
   } else {
     const short = (s) => (s.length > 24 ? s.slice(0, 23) + '\u2026' : s), three = (n) => String(n).padStart(3, '0');
-    const lines = [[saved.headUp && !own.fixed && !saved.tower ? `${source}  HDG ${three(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1)}` : source, 13, .7]];
+    const lines = [[saved.headUp && !own.fixed && !saved.tower ? `${source}  HDG ${three(mod(Math.round(own.hdg - (own.var || 0)) - 1, 360) + 1)}` : source === 'REAL PLANES' ? `${source}  ${new Date().toISOString().slice(11, 16)}Z` : source, 13, .8]];
     if (mid !== own) lines.push(['AIRPORT ' + hub.name, 15, 1]); else if (place) lines.push([short(place), 15, 1]);
     if (saved.alt) lines.push([`ALT ${three(saved.low * 10)}-${three(saved.high * 10)}`, 13, .8]);
-    g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-110, -P + 14, 220, 2 + 18 * lines.length);
+    card(-118, -P + 12, 236, 6 + 18 * lines.length);
     lines.forEach(([s, size, a], n) => text(s, 0, -P + 24 + 18 * n, size, a, 600));
   }
 }
@@ -409,8 +662,10 @@ function drawReadout() {
 // the plane in focus: who it is and where it's going across the top, how it's flying on the left, what it is on the right
 const fit = (s, n) => (s.length > n ? s.slice(0, n - 1) + '\u2026' : s);
 function drawFocus(p, y) {
-  const f = facts || {}, spec = f.spec || {}, leg = f.leg, glass = `hsla(${color.back},.92)`, comma = (n) => Math.round(n).toLocaleString('en-US');
-  g.fillStyle = glass; g.fillRect(-172, y, 344, 104);
+  const f = facts || {}, spec = f.spec || {}, leg = f.leg, k = 1 - Math.max(0, 1 - (performance.now() - focusAt) / 380) ** 3, comma = (n) => Math.round(n).toLocaleString('en-US');
+  const dial = (n, v) => (dials[n] = Math.abs(v - (dials[n] ?? v)) < 1 ? v : dials[n] + (v - dials[n]) * .1);   // numbers roll to their new value
+  g.save(); g.globalAlpha = k; g.translate(0, -24 * (1 - k));
+  card(-176, y - 2, 352, 108, .9);
   text(p.call || '?', 0, y + 14, 21, 1, 600);
   text(fit([f.airline, p.reg !== p.call && p.reg].filter(Boolean).join('  '), 36), 0, y + 35, 13, .8);
   text(fit(spec.name || p.type || 'Type not known', 34), 0, y + 53, 14, 1, 600);
@@ -425,20 +680,24 @@ function drawFocus(p, y) {
   const column = (x0, x, align, rows) => {
     rows = rows.filter((q) => q[1]).slice(0, 6);
     if (!rows.length) return;
-    g.fillStyle = glass; g.fillRect(x0, -122, 138, rows.length * 39 + 2);
+    card(x0, -124, 138, rows.length * 39 + 6, .9);
     rows.forEach(([name, value], i) => { text(name, x, -110 + i * 39, 11, .6, 400, align); text(value, x, -94 + i * 39, 16, 1, 600, align); });
   };
+  g.restore(); g.save(); g.globalAlpha = k;
   const deg = (d) => String(mod(Math.round(d - (own.var || 0)) - 1, 360) + 1).padStart(3, '0') + '\u00b0';
-  column(-360, -352, 'left', [['ALTITUDE', comma(p.alt) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
-    ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', p.gs + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
+  column(-360, -352, 'left', [['ALTITUDE', comma(dial('alt', p.alt)) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
+    ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', comma(dial('gs', p.gs)) + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
   column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
     ['MAX TAKEOFF', spec.weight && comma(spec.weight) + ' LB'], ['LANDING SPEED', spec.landing && spec.landing + ' KT'], ['WAKE', spec.wake]]);
+  g.restore();
 }
 
-let lastDeg = 0;
+let lastDeg = 0, lastT = 0;
 function frame(t) {
   if (off) return;
   requestAnimationFrame(frame);
+  const dt = Math.max(0, Math.min(100, t - lastT));
+  lastT = t;
   P = R;                                            // the case carries the compass rose
   g.clearRect(-R, -R, W, W);
   const bg = g.createRadialGradient(0, 0, 0, 0, 0, R);
@@ -453,7 +712,9 @@ function frame(t) {
   if (own && linked) {
     findHub(t);
     mid = target() || (saved.tower && hub ? hub : own);
-    cosLat = Math.cos(rad(mid.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
+    slide(mine, t, dt);
+    for (const k of planes.values()) slide(k, t, dt);
+    look(dt);
     for (const [id, k] of planes) {
       if (t - k.at > (id === focus ? 45000 : 12000)) {
         planes.delete(id);
@@ -463,18 +724,19 @@ function frame(t) {
       }
       const b = bearing(...xy(k.now.lat, k.now.lon));
       if (!saved.sweep || id === focus ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
-        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); while (k.trail.length > (id === focus ? 120 : 5)) k.trail.shift(); }
+        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); while (k.trail.length > (id === focus ? 120 : saved.icons ? 9 : 5)) k.trail.shift(); }
+        if (id === selected && saved.sweep) beep(1150, 110, .035, 'sine', 1000);
         k.shown = k.now; k.shownAt = t;
       }
     }
-    g.save(); circle(P); g.clip(); drawMap(); drawSweep(deg); g.restore();
+    g.save(); circle(P); g.clip(); drawChart(); drawRoute(); drawSweep(deg); g.restore();
     drawScale(); drawPlanes(t); drawOwn();
     g.save(); circle(P - 2); g.clip(); drawReadout(); g.restore();
   } else {
     g.save(); circle(P); g.clip(); drawSweep(deg); g.restore();
     drawScale();
-    text(linked ? 'NO PLANES YET' : 'NO LINK TO PC', 0, -60, 22, 1, 600);
-    text(linked ? 'Start a flight on the PC' : 'Is the radar program running?', 0, -30, 15, .8);
+    text(linked ? 'LOOKING FOR PLANES' : 'NO LINK', 0, -60, 22, 1, 600);
+    text(linked ? 'Real ones, or start a flight in the sim' : 'Is the radar program running on the computer?', 0, -30, 15, .8);
   }
   lastDeg = deg;
 }
@@ -508,41 +770,43 @@ const showPage = (n) => PAGES.forEach(({ tab, page }, i) => { tab.classList.togg
 key('CLOSE', 0, 278, 180, () => $('menu').classList.remove('on'));
 const refresh = [];                                 // redraws every switch from the settings
 const toggle = (name, k, x, y, words = ['OFF', 'ON'], w = 260) => {
-  const b = key('', x, y, w, () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); });
+  const b = key('', x, y, w, () => { saved[k] = !saved[k]; if (k === 'tower') { hub = null; hubAt = 0; } save(); if (k === 'sound') beep(660, 160, .05, 'sine', 990); });
   refresh.push(() => { b.textContent = `${name}: ${words[+saved[k]]}`; b.classList.toggle('set', saved[k]); b.setAttribute('aria-pressed', saved[k]); });
 };
 
 panel = PAGES[0].page;
-label('MIDDLE OF THE SCOPE', -190);
-toggle('CENTER', 'tower', 0, -145, ['YOU', 'AIRPORT']);
-label('SCOPE', -78);
-toggle('RINGS', 'rings', -136, -32); toggle('SWEEP', 'sweep', 136, -32);
-label('COLOR', 32);
+label('MIDDLE OF THE SCOPE', -202);
+toggle('CENTER', 'tower', 0, -160, ['YOU', 'AIRPORT']);
+label('SCOPE', -108);
+toggle('RINGS', 'rings', -136, -66); toggle('SWEEP', 'sweep', 136, -66);
+toggle('GLASS', 'glass', -136, -6); toggle('SOUND', 'sound', 136, -6);
+label('COLOR', 46);
 Object.entries(COLORS).forEach(([name, [h, s, l]], i, all) => {
-  const b = key('', (i - (all.length - 1) / 2) * 68, 78, 54, () => { saved.color = name; save(); });
+  const b = key('', (i - (all.length - 1) / 2) * 68, 88, 54, () => { saved.color = name; save(); });
   b.className = 'swatch';
   b.style.background = `hsl(${h},${s}%,${l - 10}%)`;
   b.setAttribute('aria-label', name);
   refresh.push(() => b.classList.toggle('picked', saved.color === name));
 });
-label('SCREEN', 142);
+label('SCREEN', 144);
 key('DIMMER', -75, 188, 140, dim(.2)); key('BRIGHTER', 75, 188, 140, dim(-.2));
 
 panel = PAGES[1].page;
 label('SHOW ON THE MAP', -150);
-toggle('COASTLINES', 'coast', -136, -100); toggle('STATE LINES', 'states', 136, -100);
-toggle('AIRPORTS', 'airports', -136, -34); toggle('RUNWAYS', 'runways', 136, -34);
-toggle('AIRSPACE', 'airspace', 0, 32);
+toggle('LAND AND SEA', 'coast', -136, -100); toggle('RIVERS', 'rivers', 136, -100);
+toggle('ROADS', 'roads', -136, -38); toggle('CITIES', 'cities', 136, -38);
+toggle('STATE LINES', 'states', -136, 24); toggle('AIRSPACE', 'airspace', 136, 24);
+toggle('AIRPORTS', 'airports', -136, 86); toggle('RUNWAYS', 'runways', 136, 86);
 
 panel = PAGES[2].page;
-label('SHOW WITH EACH PLANE', -190);
-toggle('LABELS', 'labels', -136, -145); toggle('TRAILS', 'trails', 136, -145);
-toggle('COURSE LINES', 'course', -136, -83); toggle('CLOSE CALLS', 'close', 136, -83);
-toggle('MARK MILITARY', 'mil', 0, -21);
-label('HIDE PLANES OUTSIDE THESE HEIGHTS', 38);
-toggle('HEIGHT FILTER', 'alt', 0, 82);
+label('HOW PLANES LOOK', -202);
+toggle('SHOWN AS', 'icons', -136, -162, ['RADAR BARS', 'PLANES']); toggle('COLOR BY HEIGHT', 'tint', 136, -162);
+toggle('LABELS', 'labels', -136, -102); toggle('TRAILS', 'trails', 136, -102);
+toggle('COURSE LINES', 'course', -136, -42); toggle('CLOSE CALLS', 'close', 136, -42);
+toggle('MARK MILITARY', 'mil', -136, 18); toggle('HEIGHT FILTER', 'alt', 136, 18);
+label('HIDE PLANES OUTSIDE THESE HEIGHTS', 70);
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 28, 32, 36, 40, 45, 60];   // thousands of feet
-for (const [k, name, y] of [['low', 'FROM', 143], ['high', 'UP TO', 204]]) {
+for (const [k, name, y] of [['low', 'FROM', 120], ['high', 'UP TO', 184]]) {
   const move = (d) => () => {
     const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
     if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
@@ -573,6 +837,7 @@ $('power').onclick = () => {
   off = true;
   es.close();
   document.body.classList.add('going');
+  beep(420, 420, .06, 'sine', 40);
   setTimeout(() => document.body.classList.add('off'), 420);
   canvas.animate(squeeze, { duration: 440, easing: 'ease-in', fill: 'forwards' });
 };
@@ -582,6 +847,7 @@ $('off').onclick = () => {
   canvas.getAnimations().forEach((a) => a.cancel());
   canvas.animate([...squeeze].reverse().map(({ transform, filter }) => ({ transform, filter })), { duration: 500, easing: 'ease-out' });
   setTimeout(() => document.body.classList.remove('going'), 450);
+  beep(60, 500, .06, 'sine', 520);
   heard = performance.now();                        // a moment's grace before "no link"
   connect();
   requestAnimationFrame(frame);
@@ -642,7 +908,16 @@ async function goTo(p) {
   try { await fetch('/goto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }); } catch {}
 }
 addEventListener('keydown', (e) => {                // a real keyboard works too
-  if (!$('search').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('search').classList.contains('on')) {
+    const press = { '+': 'more', '=': 'more', '-': 'less', s: 'find', '/': 'find', m: 'menuOpen', n: 'mode' }[e.key.toLowerCase()], menu = $('menu').classList.contains('on');
+    if (e.key === 'Escape') { if (menu) $('menu').classList.remove('on'); else if (focus !== null) setFocus(null); else selected = null; }
+    else if (menu) return;
+    else if (e.key.toLowerCase() === 'f') { if (selected !== null || focus !== null) $('focus').click(); }
+    else if (press) $(press).click();
+    else return;
+    return e.preventDefault();
+  }
   if (e.key === 'Escape') showSearch(false);
   else if (e.key === 'Enter') { if (hits[0]) choose(hits[0]); }
   else if (e.key === 'Backspace') type(null);
@@ -654,6 +929,7 @@ addEventListener('keydown', (e) => {                // a real keyboard works too
 showHits([]);
 refresh.forEach((f) => f());
 layout();
+canvas.animate([{ transform: 'scale(.004)', filter: 'brightness(6)' }, { transform: 'scale(1, .006)', filter: 'brightness(3)', offset: .35 }, { transform: 'scale(1)' }], { duration: 750, easing: 'ease-out' });   // warms up like an old set
 connect();
 requestAnimationFrame(frame);
 </script>

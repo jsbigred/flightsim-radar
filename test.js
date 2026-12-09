@@ -1,7 +1,7 @@
 // Stand-in simulators: a fake SimConnect server and a fake X-Plane web API. Run: npm test
 const test = require('node:test'), assert = require('node:assert'), net = require('node:net'), http = require('node:http');
 const sources = require('./sources.js');
-const { createServer, nearby, isHome, isOurs } = require('./server.js'), { makeDetails, flightCall } = require('./planes.js');
+const { createServer, isHome, isOurs } = require('./server.js'), { nearby, clip } = require('./map.js'), { makeDetails, flightCall, kindOf } = require('./planes.js');
 const { makeSearch } = require('./places.js');
 
 const quiet = () => {};
@@ -97,7 +97,17 @@ test('real planes: parked and position-less aircraft dropped, coasting goes the 
 
 test('map lookup works near the date line', () => {
   const map = { airspace: [{ kind: 'B', box: [50, -179.9, 51, -179], pts: [3] }, { kind: 'D', box: [50, 0, 51, 1], pts: [4] }], borders: [], runways: [['A', 50, -179.5, 50, -179.4], ['B', 50, 10, 50, 10.1]], coast: [{ box: [50, 179, 51, 179.9], pts: [1] }, { box: [50, 0, 51, 1], pts: [2] }], airports: [['A', 50, -179.5, 1], ['B', 50, 10, 1]] };
-  assert.deepEqual(nearby(map, 50.5, -179.8), { coast: [[1]], borders: [], airspace: [['B', [3]]], runways: [['A', 50, -179.5, 50, -179.4]], airports: [['A', 50, -179.5, 1]] });
+  assert.deepEqual(nearby(map, 50.5, -179.8), { land: [], lakes: [], coast: [[1]], borders: [], rivers: [], roads: [], cities: [], airspace: [['B', [3]]], runways: [['A', 50, -179.5, 50, -179.4]], airports: [['A', 50, -179.5, 1]] });
+});
+
+test('map outlines are cut to the piece in view', () => {
+  const square = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]], area = (r) => Math.abs(r.reduce((a, [y, x], i) => { const [v, u] = r[(i + 1) % r.length]; return a + x * v - u * y; }, 0) / 2);
+  assert.equal(area(clip(square, [2, 2, 4, 4])), 4);     // a view all inside the land is all land
+  assert.equal(area(clip(square, [-1, -1, 1, 1])), 1);   // a corner
+  assert.equal(clip(square, [20, 20, 30, 30]), null);
+  const land = [{ box: [0, 0, 10, 10], ring: square }, { box: [0, 170, 10, 180], ring: square.map(([y, x]) => [y, x + 170]) }];
+  assert.equal(nearby({ land }, 5, -179.5).land.length, 1);   // seen across the date line
+  assert.equal(nearby({ land }, 5, 100).land.length, 0);
 });
 
 test('place search: city, city and state, whole state, airport, accents', () => {
@@ -109,6 +119,10 @@ test('place search: city, city and state, whole state, airport, accents', () => 
   assert.deepEqual(names('texas'), ['Houston, TX', 'Dallas, TX', 'Texas City, TX']);
   assert.deepEqual(names('paris'), ['Paris, France', 'Paris, TX']);
   assert.deepEqual([names('st louis'), names('zurich'), names('jfk'), names('p'), names('zzzz')], [['St. Louis, MO'], ['Z\u00fcrich, Switzerland'], ['KJFK airport'], [], []]);
+});
+
+test('plane pictures', () => {
+  for (const [type, kind] of [['B738', 'jet'], ['A388', 'quad'], ['B77W', 'heavy'], ['C172', 'prop'], ['BE20', 'twin'], ['R44', 'heli'], ['EC35', 'heli'], ['F16', 'fighter'], ['CL60', 'biz'], ['GLID', 'glider'], ['zzz', ''], ['__proto__', ''], [undefined, '']]) assert.equal(kindOf(type), kind, type);
 });
 
 test('plane details: flight numbers, specs, and a route list it does not trust', async () => {
@@ -179,6 +193,6 @@ test('security: only the house, only our own page, and nothing it is sent can kn
   srv.closeAllConnections(); srv.close();
 
   const nasty = sources.parseLive({ ac: [null, { hex: {} }, { hex: 'a', flight: 'X\u001b[31m' + 'y'.repeat(99), t: {}, r: [], lat: 1, lon: 1, alt_baro: 1, track: 'x', gs: {}, baro_rate: null }] });
-  assert.deepEqual(nasty, [{ id: 'a', call: 'X[31myyy', type: '', lat: 1, lon: 1, alt: 1, hdg: 0, gs: 0, vs: 0, em: undefined, reg: '', sq: '', mil: false, set: 0 }]);
+  assert.deepEqual(nasty, [{ id: 'a', call: 'X[31myyy', type: '', lat: 1, lon: 1, alt: 1, hdg: 0, gs: 0, vs: 0, em: undefined, kind: '', reg: '', sq: '', mil: false, set: 0 }]);
   for (const j of [null, {}, { ac: 'x' }, []]) assert.deepEqual(sources.parseLive(j), []);
 });

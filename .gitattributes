@@ -2,3 +2,4 @@
 *.png binary
 SETUP.txt text eol=crlf
 *.bat text eol=crlf
+*.command text eol=lf

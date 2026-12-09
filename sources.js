@@ -118,7 +118,7 @@ const parseLive = (json) => (Array.isArray(json?.ac) ? json.ac.slice(0, 1500) : 
   .filter((a) => a && typeof a.hex === 'string')
   .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro))   // alt_baro is "ground" when parked
   .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: num(a.track), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk],
-    reg: short(a.r), sq: /^[0-7]{4}$/.test(a.squawk) ? a.squawk : '', mil: !!(num(a.dbFlags) & 1), set: num(a.nav_altitude_mcp) }));   // set: the altitude dialled into the autopilot
+    kind: { A1: 'prop', A3: 'jet', A5: 'heavy', A6: 'fighter', A7: 'heli', B1: 'glider' }[a.category] || '', reg: short(a.r), sq: /^[0-7]{4}$/.test(a.squawk) ? a.squawk : '', mil: !!(num(a.dbFlags) & 1), set: num(a.nav_altitude_mcp) }));   // set: the altitude dialled into the autopilot
 
 // Reads an answer from the internet, but never more than 5 MB of it.
 async function smallJson(r) {
@@ -149,6 +149,7 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
     } catch (e) {
       if (!failed) log('Could not get real planes:', e.message);
       failed = true;
+      if (!latest) nextAt = Date.now() + 4000;   // nothing on the scope yet, so try again soon
     }
   }, 1000);
   const soon = () => { nextAt = Math.min(nextAt, Date.now() + 2000); }, WATCH = 60000;

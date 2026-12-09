@@ -1,0 +1,24 @@
+FLIGHT SIM RADAR FOR MAC
+
+Needs a Mac with an Apple chip (M1 or newer) and the internet.
+
+START IT
+1. Double-click "Start Radar". The first time, the Mac will say it can't check it. Click Done.
+2. Open System Settings, then Privacy & Security. Scroll down to "Start Radar" and click Open Anyway.
+   You only have to do this once.
+3. If it asks to let Terminal use the folder, click Allow.
+
+The radar opens in your browser and shows real planes. For the best look, make the window full screen.
+To stop it, close the Terminal window.
+
+USE IT
+- Click a plane for its details. Double-click it to follow it.
+- Scroll, or click the yellow knob, to zoom.
+- SEARCH takes a city, an airport, or a flight number like DL685.
+- Keys: S search, M menu, F follow, N turn the picture, Esc back.
+
+ON AN IPAD TOO
+Only this Mac can see the radar, so it's safe on office Wi-Fi. To let an iPad use it at home, open config.json in the
+program folder, change "onlyThisComputer": true to false, and start it again. The Terminal window shows the address.
+
+It also works with X-Plane 12.1.1 or newer on the same Mac. Microsoft Flight Simulator needs the Windows version.

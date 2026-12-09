@@ -37,4 +37,18 @@ function makeDetails({ get = fetch } = {}) {
   };
 }
 
-module.exports = { makeDetails, flightCall };
+// Which picture to draw for a type of plane
+const FIGHTERS = new Set('A10 A37 AMX EUFI F1 F4 F5 F14 F15 F16 F18 F18H F18S F22 F35 F117 GRIF HAWK J10 J15 J16 J20 L39 MG29 MG31 MIR2 RFAL SU27 SU30 SU35 SU57 T38 T50 TOR'.split(' '));
+function kindOf(type) {
+  const s = typeof type === 'string' && Object.hasOwn(types, type) ? types[type] : null;
+  if (FIGHTERS.has(type)) return 'fighter';
+  if (type === 'GLID') return 'glider';
+  if (!s) return '';
+  if (s.heli) return 'heli';
+  const [n, engine] = (s.engines || '').split(' ');
+  if (!n) return s.wake === 'LIGHT' ? 'glider' : '';
+  if (engine === 'JET') return n === '4' ? 'quad' : s.wake === 'HEAVY' || s.wake === 'SUPER' ? 'heavy' : s.wake === 'LIGHT' || s.weight < 60000 ? 'biz' : 'jet';
+  return n === '1' ? 'prop' : 'twin';
+}
+
+module.exports = { makeDetails, flightCall, kindOf };
