@@ -8,9 +8,13 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 |---|---|---|
 | ![Hood off](pictures/hood-off.png) | ![Home knob out](pictures/home-knob-out.png) | ![Controls](pictures/controls.png) |
 
-| Quick menu, in blue | Following one flight | Live traffic over New York | Centered on an airport, in amber | Search |
-|---|---|---|---|---|
-| ![Quick menu](pictures/radar-quick-menu.jpg) | ![Focus mode](pictures/radar-focus.jpg) | ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
+| Live traffic over New York | Quick menu | Changing the color |
+|---|---|---|
+| ![New York](pictures/radar-new-york.jpg) | ![Quick menu](pictures/radar-quick-menu.jpg) | ![Quick menu colors](pictures/radar-quick-colors.jpg) |
+
+| Following one flight | Centered on an airport, in amber | Search |
+|---|---|---|
+| ![Focus mode](pictures/radar-focus.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
 
 On a Mac:
 
