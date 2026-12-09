@@ -33,14 +33,17 @@
   #power, #tune { width: 42px; height: 42px; border-radius: 50%; }
   #power svg, #tune svg { width: 22px; height: 22px; display: block; margin: auto; }
   #tune.set, #quick button.set { background: var(--edge); color: #fff; }
-  #quick { position: absolute; width: 790px; height: 790px; border-radius: 50%; pointer-events: none; display: none; color: var(--green); }
-  #quick.on { display: block; }
-  #quick button { pointer-events: auto; background: var(--solid); }
+  #quick { position: absolute; width: 790px; height: 790px; border-radius: 50%; pointer-events: none; visibility: hidden; transition: visibility 0s .55s; color: var(--green); }
+  #quick.on { visibility: visible; transition-delay: 0s; }
+  #quick button { background: var(--solid); }
+  #quick.on .arm button, #quick.on .fan.on button { pointer-events: auto; }
   #quick svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   #quick .dash { stroke-dasharray: 3 3.4; }
   #quick .track { position: absolute; width: 790px; height: 790px; left: 0; top: 0; }
+  #quick .band, #quick .tail { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .24s ease-in-out .16s, opacity .16s .24s; }
   #quick .band { stroke: var(--glass); stroke-width: 68; }
-  #quick .tail { stroke: var(--edge); stroke-width: 2; stroke-dasharray: 1; animation: draw .22s ease-out; }
+  #quick .tail { stroke: var(--edge); stroke-width: 2; transition-delay: .28s, .34s; }
+  #quick.on .band, #quick.on .tail { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset .6s cubic-bezier(.4,0,.1,1), opacity .2s; }
   #quick .group { width: 58px; height: 58px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; line-height: 10px; }
   #quick .item { width: 162px; height: 44px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px; font-size: 13px; white-space: nowrap; box-sizing: border-box; }
   #quick .item { background: var(--glass); color: var(--soft); }
@@ -49,11 +52,18 @@
   #quick .item.set::before { background: var(--green); box-shadow: 0 0 8px 2px var(--green); }
   #quick .step { width: 44px; height: 44px; }
   #quick p { position: absolute; margin: 0; transform: translate(-50%, -50%); width: 150px; height: 44px; border-radius: 22px; background: var(--solid); font: 600 13px/44px var(--mono); text-align: center; white-space: nowrap; }
-  .fan { position: absolute; inset: 0; display: none; }
-  .fan.on { display: block; }
-  #quick.on .group, .fan.on > * { animation: fan .24s cubic-bezier(.2,1.3,.5,1) backwards; }
-  @keyframes fan { from { opacity: 0; scale: .5; translate: 0 26px; } }
-  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  /* Opening: the icons swing up the circle from the button, then their switches slide out. Closing runs it backwards.
+     These are transitions, so a tap in the middle turns it round from wherever it is. */
+  .arm { position: absolute; inset: 0; z-index: 1; rotate: var(--away); transition: rotate .36s cubic-bezier(.55,0,.35,1) .1s; }
+  #quick .group { transform-origin: 0 0; rotate: var(--back); scale: .4; opacity: 0; transition: rotate .36s cubic-bezier(.55,0,.35,1) .1s, scale .36s ease-in .1s, opacity .14s .32s, background .2s, color .2s, box-shadow .14s; }
+  #quick.on .arm { rotate: 0deg; transition: rotate .6s cubic-bezier(.4,0,.1,1); }
+  #quick.on .group { rotate: 0deg; scale: 1; opacity: 1; transition: rotate .6s cubic-bezier(.4,0,.1,1), scale .6s cubic-bezier(.4,0,.1,1), opacity .2s, background .2s, color .2s, box-shadow .14s; }
+  .fan { position: absolute; inset: 0; visibility: hidden; transition: visibility 0s .3s; }
+  #quick.on .fan.on { visibility: visible; transition-delay: 0s; }
+  #quick .fan > * { opacity: 0; translate: 46px 0; transition: translate .2s ease-in var(--out), opacity .17s ease-in var(--out), background .2s, color .2s, box-shadow .14s; }
+  #quick.on .fan.on > * { opacity: 1; translate: 0 0; transition: translate .38s cubic-bezier(.2,.9,.25,1) calc(var(--wait) + var(--in)), opacity .24s ease-out calc(var(--wait) + var(--in)), background .2s, color .2s, box-shadow .14s; }
+  #tune svg { transition: rotate .4s cubic-bezier(.2,.9,.25,1); }
+  #tune.set svg { rotate: 180deg; }
   .panel button.set { background: var(--edge); color: #fff; }
   .panel .swatch { border-radius: 50%; border: 3px solid #000; }
   .panel .swatch.picked { box-shadow: 0 0 0 3px #fff; }
@@ -555,7 +565,7 @@ function drawPlanes(t) {
   for (const q of list) if (q.alarm && !rung.has(q.id)) { rung.add(q.id); for (const n of [0, 1, 2]) { beep(880, 140, .07, 'square', 880, n * 340); beep(660, 140, .07, 'square', 660, n * 340 + 170); } }
   for (const id of rung) if (!list.some((q) => q.id === id && q.alarm)) rung.delete(id);
   list.sort((a, b) => (b.id === selected) - (a.id === selected) || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
-  const room = quick.on ? FANS.flatMap((f, i) => (i === quick.group ? f.boxes : f.boxes.slice(0, 1))).map((b) => b.map((v) => v * R / 395)) : [];   // labels stay out from under the quick menu
+  const room = quick.shade > .35 ? FANS.flatMap((f, i) => (i === quick.group ? f.boxes : f.boxes.slice(0, 1))).map((b) => b.map((v) => v * R / 395)) : [];   // labels stay out from under the quick menu
   const taken = room.concat(list.map(({ x, y }) => (saved.icons ? [x - 9, y - 9, 18, 18] : [x - 6, y - 6, 12, 12])));
   // keep labels off the buttons, the top readout and the status line
   taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
@@ -659,7 +669,8 @@ function drawFocus(p, y) {
   const deg = (d) => String(mod(Math.round(d - (own.var || 0)) - 1, 360) + 1).padStart(3, '0') + '\u00b0';
   column(-360, -352, 'left', [['ALTITUDE', comma(dial('alt', p.alt)) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
     ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', comma(dial('gs', p.gs)) + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
-  if (!quick.on) column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
+  g.globalAlpha = k * (1 - quick.shade);
+  if (quick.shade < 1) column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
     ['MAX TAKEOFF', spec.weight && comma(spec.weight) + ' LB'], ['LANDING SPEED', spec.landing && spec.landing + ' KT'], ['WAKE', spec.wake]]);
   g.restore();
 }
@@ -669,6 +680,7 @@ function frame(t) {
   if (off) return;
   requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(100, t - lastT));
+  quick.shade = Math.max(0, Math.min(1, quick.shade + (quick.on ? dt : -dt) / 400));
   lastT = t;
   P = R;                                            // the case carries the compass rose
   g.clearRect(-R, -R, W, W);
@@ -811,6 +823,7 @@ $('power').onclick = () => {
   off = true;
   es.close();
   document.body.classList.add('going');
+  showQuick(false);
   beep(420, 420, .06, 'sine', 40);
   setTimeout(() => document.body.classList.add('off'), 420);
   canvas.animate(squeeze, { duration: 440, easing: 'ease-in', fill: 'forwards' });
@@ -860,7 +873,7 @@ const GROUPS = [   // going up: name, picture, what's in it (top to bottom): set
 ];
 const STEPS = { high: ['UP TO', move('high', -1), move('high', 1), () => `UP TO ${feet('high')} FT`], low: ['FROM', move('low', -1), move('low', 1), () => `FROM ${feet('low')} FT`],
   dim: ['BRIGHTNESS', dim(.2), dim(-.2), () => `BRIGHT ${Math.round(100 - saved.dim * 100)}%`] };
-const quick = { on: false, group: 0 };
+const quick = { on: false, group: 0, shade: 0 };   // shade: 0 closed to 1 open, for what's drawn underneath
 function glyph(d, cls = '') {
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); p.setAttribute('class', cls); s.append(p);
@@ -871,19 +884,19 @@ panel = $('quick');
   const arc = (r, a, b) => `M${r * Math.cos(rad(a))} ${r * Math.sin(rad(a))}A${r} ${r} 0 0 0 ${r * Math.cos(rad(b))} ${r * Math.sin(rad(b))}`;
   for (const [r, a, b, cls] of [[350, 44, -44, 'band'], [366, 79, 50, 'tail']]) {
     const s = glyph(arc(r, a, b), cls);
-    s.setAttribute('viewBox', '-395 -395 790 790'); s.setAttribute('class', 'track'); s.firstChild.setAttribute('pathLength', cls === 'tail' ? 1 : 100);
+    s.setAttribute('viewBox', '-395 -395 790 790'); s.setAttribute('class', 'track'); s.firstChild.setAttribute('pathLength', 1);
     panel.append(s);
   }
 }
 const FANS = GROUPS.map(([name, d, items], i) => {
   const a = rad(44 - 22 * i), boxes = [[350 * Math.cos(a) - 29, 350 * Math.sin(a) - 29, 58, 58]];
-  panel = $('quick');
+  const arm = document.createElement('div'), fan = document.createElement('div'), swing = 85 - (44 - 22 * i);   // degrees round from the button that opens it
+  arm.className = 'arm'; fan.className = 'fan';
+  $('quick').append(arm, fan);
+  panel = arm;
   const tab = key('', 350 * Math.cos(a), 350 * Math.sin(a), 0, () => showQuick(true, i), 'group');
   tab.append(glyph(d), name);
-  tab.style.animationDelay = 80 + i * 45 + 'ms';
-  const fan = document.createElement('div');
-  fan.className = 'fan';
-  panel.append(fan);
+  arm.style.setProperty('--away', swing + 'deg'); tab.style.setProperty('--back', -swing + 'deg');
   panel = fan;
   items.forEach(([k, word, pic, cls], n) => {
     const y = (n - (items.length - 1) / 2) * 50, x = Math.sqrt(297 ** 2 - y * y);   // the right end of each one follows the circle
@@ -901,11 +914,12 @@ const FANS = GROUPS.map(([name, d, items], i) => {
       refresh.push(() => { const on = hue ? saved.color === word : saved[k]; b.classList.toggle('set', on); b.setAttribute('aria-pressed', on); });
       boxes.push([x - 140, y - 22, 162, 44]);
     }
-    [...fan.children].filter((c) => !c.style.animationDelay).forEach((c) => { c.style.animationDelay = (items.length - 1 - n) * 22 + 'ms'; });
+    for (const c of fan.children) if (!c.style.getPropertyValue('--in')) { c.style.setProperty('--in', (items.length - 1 - n) * 28 + 'ms'); c.style.setProperty('--out', n * 13 + 'ms'); }
   });
   return { tab, fan, boxes };
 });
 function showQuick(on, group = quick.group) {
+  if (on) FANS[group].fan.style.setProperty('--wait', quick.on ? '60ms' : '260ms');   // just opened: let the icons get going first
   Object.assign(quick, { on, group });
   $('quick').classList.toggle('on', on); $('tune').classList.toggle('set', on); $('tune').setAttribute('aria-expanded', on);
   FANS.forEach(({ tab, fan }, i) => { tab.classList.toggle('set', i === group); tab.setAttribute('aria-pressed', i === group); fan.classList.toggle('on', i === group); });
