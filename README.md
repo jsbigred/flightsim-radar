@@ -1,6 +1,6 @@
 # flightsim-radar
 
-An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed console. A small program on the flight sim PC reads the sim and serves the page over the home network. Nothing is hosted.
+An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed console. A small program on the flight sim PC reads the sim and serves the page over the home network. Nothing is hosted. It also runs by itself in a browser on a Mac or PC.
 
 ![The console](pictures/console.png)
 
@@ -11,6 +11,10 @@ An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed cons
 | Following one flight | Live traffic over New York | Centered on an airport, in amber | Search |
 |---|---|---|---|
 | ![Focus mode](pictures/radar-focus.jpg) | ![New York](pictures/radar-new-york.jpg) | ![Airport view](pictures/radar-airport.jpg) | ![Search](pictures/radar-search.jpg) |
+
+On a Mac or PC screen it draws the console too:
+
+![On a Mac](pictures/radar-mac.jpg)
 
 The menu's four pages:
 
@@ -23,6 +27,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 ## Get it
 
 - **Program for the sim PC:** [Flight Sim Radar.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow [SETUP.txt](SETUP.txt)
+- **Mac with an Apple chip (M1 or newer):** [Flight Sim Radar for Mac.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow its [READ ME](mac/READ-ME.txt). Shows real planes, or X-Plane
 - **3D print files and assembly:** [console](console/README.md)
 - **Is it safe?** [What it opens, sends and protects](SECURITY.md)
 
@@ -38,7 +43,8 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Real planes** from adsb.lol when no sim is flying (500 requests a day, so about 2.7 hours of watching)
 - **Focus mode**: tap a plane and follow it. Shows its altitude, climb, speed, track, squawk and autopilot altitude, its type's engines, size, weight, landing speed and wake class, and its airline and route
 - **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
-- **Menu on the scope** to turn each of these on or off: rings, sweep, coastlines and lakes, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
+- **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), military markers, labels, trails, course lines, close-call warnings, a height filter
+- **Planes as little planes or as radar bars.** Nine shapes, from jumbo jets to helicopters, and they can be colored by height
 - **Center on** your plane or on the nearest big airport, like a tower's scope
 - **Seven colors**: green, yellow, amber, red, blue, purple, white
 - **Power button** that blanks the scope, and an amber lamp that shows through the console
@@ -55,9 +61,34 @@ Needs Node 24.
 | `npm start` | run it at http://localhost:8080 |
 | `npm test` | test against stand-in simulators |
 | `npm run build` | make `dist/Flight Sim Radar.zip` for Windows |
+| `npm run build:mac` | make `dist/Flight Sim Radar for Mac.zip`, on any computer. The [Mac version](.github/workflows/mac.yml) workflow also tries it on a real Mac |
 
-`sources.js` gets the planes, `planes.js` knows about them, `places.js` does the search, `server.js` serves them, `public/index.html` is the whole radar page. The visible circle is 76 mm in radius, which is 395 points on a 10.2" iPad, to match the console.
+`sources.js` gets the planes, `planes.js` knows about them, `places.js` does the search, `map.js` cuts out the piece of map to show, `server.js` serves them, `public/index.html` is the whole radar page. The visible circle is 76 mm in radius, which is 395 points on a 10.2" iPad, to match the console.
 
-## Credits
+## Where the data comes from
 
-Live aircraft: [adsb.lol](https://adsb.lol) (ODbL). Aircraft sizes and US airspace: FAA (public domain). Aircraft names, airlines and routes: [VRS standing data](https://github.com/vradarserver/standing-data) (CC0). Coastlines, lakes and country borders: Natural Earth. State lines: US Census Bureau. Runways: [OurAirports](https://ourairports.com) (public domain). Airports: airport-data-js (CC BY 4.0). Cities: GeoNames (CC BY 4.0). SimConnect: [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
+Two things are looked up over the internet while it runs:
+
+| What | From | License |
+|---|---|---|
+| Real planes, wherever you're looking | [adsb.lol](https://adsb.lol), volunteers with antennas. Asked every 20 seconds, 500 times a day at most | ODbL |
+| Where an airline flight is going, when you focus on it | [VRS standing data](https://github.com/vradarserver/standing-data), through adsb.lol | CC0 |
+
+With a simulator running, the planes come from the simulator instead.
+
+Everything else is built in, so the map works with no internet:
+
+| What | From | License |
+|---|---|---|
+| Land, coastlines, lakes, rivers, highways, country borders | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
+| State lines | US Census Bureau, through [us-atlas](https://github.com/topojson/us-atlas) | Public domain |
+| US airspace (classes B, C and D) | [FAA](https://adds-faa.opendata.arcgis.com) | Public domain |
+| Runways | [OurAirports](https://ourairports.com/data/) | Public domain |
+| Airports | [airport-data-js](https://github.com/aashishvanand/airport-data-js) | CC BY 4.0 |
+| City names and the city search | [GeoNames](https://www.geonames.org), through [all-the-cities](https://github.com/zeke/all-the-cities) | CC BY 4.0 |
+| Plane sizes, weights, engines, landing speeds | [FAA Aircraft Characteristics Database](https://www.faa.gov/airports/engineering/aircraft_char_database) | Public domain |
+| Plane type and airline names | [VRS standing data](https://github.com/vradarserver/standing-data) | CC0 |
+
+The plane icons are drawn for this program. SimConnect, the link to Microsoft's simulator, is [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
+
+Not for real navigation: volunteers' antennas miss planes, and the map is simplified.

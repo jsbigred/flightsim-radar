@@ -1,12 +1,12 @@
 # Security
 
-For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.2.
+For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.3.
 
-## What it does on the PC
+## What it does on the computer
 
 | | |
 |---|---|
-| Listens on | TCP 8080, IPv4 only, plain HTTP, no login |
+| Listens on | Windows: TCP 8080, IPv4 only, plain HTTP, no login. Mac: TCP 8765 on 127.0.0.1 only, so nobody else on the network can reach it unless you change `onlyThisComputer` in `config.json` |
 | Talks to | `api.adsb.lol` over HTTPS for real planes (it sends the map position you picked, or the flight you searched for or are following), `vrs-standing-data.adsb.lol` over HTTPS for an airline flight's route when you focus on a real plane (it sends the flight number), and the sim on the same PC. Nothing else: no accounts, no tracking, no updates |
 | Writes | `config.json` next to the exe, and nothing else |
 | Needs | No admin rights, no installer, no service. Nothing starts with Windows unless you set that up |
@@ -20,6 +20,7 @@ For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.
 - **Fixed file list.** It serves the page, the icon and its own data. It never turns a web address into a file path.
 - **Limits** on request size, header size, time, connections (64), screens (8), and the size of the plane feed's answers.
 - **Locked-down exe.** Node's permission model is on, so it can't start other programs or load native add-ons. `NODE_OPTIONS` is ignored. ASLR and DEP are on.
+- **The Mac version** is the official Node program, signed and notarized, running one readable script. The same permission model limits it to reading and writing its own folder.
 - **Supply chain.** One runtime dependency, [node-simconnect](https://github.com/EvenAR/node-simconnect), which brings in three small packages. Versions are locked. `npm audit` found 0 known vulnerabilities. The Node runtime inside is the official one, checked against its published SHA-256.
 
 ## How it was checked
@@ -39,5 +40,7 @@ This was a review by its author (an AI), not an independent test.
   ```
 
   Or don't trust it at all and build it yourself: `npm ci`, `npm test`, `npm run build`.
+
+The Mac's start script isn't signed either, which is why the Mac asks you to approve it the first time.
 
 When Windows Firewall asks, allow **Private networks** only.
