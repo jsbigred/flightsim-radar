@@ -43,6 +43,8 @@
   .panel button { height: 54px; border-radius: 10px; }
   #query { position: absolute; left: 395px; top: 108px; width: 420px; height: 46px; transform: translate(-50%, -50%); border-bottom: 2px solid var(--edge); font: 600 24px/46px var(--mono); text-align: center; white-space: nowrap; overflow: hidden; }
   #less, #more { width: 60px; }
+  #focus { width: 120px; visibility: hidden; }
+  #focus.on { visibility: visible; }
   #query.empty { color: var(--hint); font-weight: 400; font-size: 18px; }
   .panel .hit { width: 480px; height: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 12px; }
 </style>
@@ -54,6 +56,7 @@
   <button id="less" aria-label="Show a smaller area">&minus;</button>
   <div id="range"></div>
   <button id="more" aria-label="Show a larger area">+</button>
+  <button id="focus" class="pill">FOCUS</button>
   <button id="mode" class="pill"></button>
   <button id="find" class="pill">SEARCH</button>
   <button id="menuOpen" class="pill">MENU</button>
@@ -83,8 +86,8 @@ const rad = (d) => d * Math.PI / 180, mod = (a, n) => ((a % n) + n) % n;
 
 // --- settings, kept on each iPad ---
 const DEFAULTS = { range: 20, headUp: false, dx: 0, dy: 0, dr: 0, dim: 0, flip: false,
-  tower: false, color: 'GREEN', rings: true, sweep: true, coast: true, states: true, airports: true, runways: true,
-  labels: true, trails: true, course: true, close: false, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
+  tower: false, color: 'GREEN', rings: true, sweep: true, coast: true, states: true, airports: true, runways: true, airspace: false,
+  labels: true, trails: true, course: true, close: false, mil: true, alt: false, low: 0, high: 18 };   // low and high: thousands of feet
 let saved = { ...DEFAULTS };
 try { saved = { ...DEFAULTS, ...JSON.parse(localStorage.radar || '{}') }; } catch {}
 if (!Object.hasOwn(COLORS, saved.color)) saved.color = DEFAULTS.color;
@@ -111,8 +114,10 @@ function layout() {
   $('range').textContent = saved.range + ' NM';
   $('less').disabled = saved.range === RANGES[0];
   $('more').disabled = saved.range === RANGES[RANGES.length - 1];
-  $('mode').textContent = saved.headUp && !saved.tower ? 'HEAD UP' : 'NORTH UP';
-  $('mode').disabled = saved.tower;                // an airport has no heading
+  put($('focus'), 0, -R * .56);
+  const still = saved.tower && focus === null;     // an airport has no heading
+  $('mode').textContent = saved.headUp && !still ? 'HEAD UP' : 'NORTH UP';
+  $('mode').disabled = still;
   paint(saved.color);
   $('dim').style.opacity = saved.dim;
   document.body.classList.toggle('flip', saved.flip);
@@ -125,6 +130,7 @@ $('mode').onclick = () => { saved.headUp = !saved.headUp; repaint(); save(); };
 
 // --- data from the PC ---
 let own = null, source = null, place = '', flying = false, heard = 0, selected = null;
+let focus = null, facts = null, wanted = null, note = '', noteUntil = 0;   // the plane being followed, what's known about it, one to follow once it shows up
 const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
 let es;
 let off = false;
@@ -132,23 +138,63 @@ function connect() { if (es) es.close(); es = new EventSource('/events'); es.onm
 function report(e) {
   const d = JSON.parse(e.data), t = performance.now();
   heard = t;
-  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = null; }
+  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = null; if (focus !== null) setFocus(null, true); }
   source = d.source; place = d.place || ''; flying = d.flying; own = d.own;
   $('back').style.visibility = flying ? 'visible' : 'hidden';
   for (const p of d.planes) {
     const k = planes.get(p.id);
     if (k) { k.now = p; k.at = t; } else planes.set(p.id, { now: p, at: t, shown: null, shownAt: 0, trail: [] });
   }
+  if (wanted !== null && planes.has(wanted)) { selected = wanted; setFocus(wanted); }
   if (own) loadMap();
 }
 // Safari can leave a dead stream after the iPad sleeps. Never reload the page: with the PC off that strands it on an error.
 setInterval(() => { if (!off && performance.now() - heard > 8000) connect(); }, 5000);
 
-let map = { coast: [], borders: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
+// --- focus: keep one plane in the middle and show all about it ---
+const target = () => { const k = focus !== null && planes.get(focus); return k ? k.now : null; };
+const here = () => target() || own;
+const tell = (what) => fetch('/follow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what) });
+function setFocus(id, quiet) {
+  const had = focus;
+  focus = id; facts = hub = null; hubAt = 0;
+  if (id !== null) wanted = null;
+  if (had !== null && had !== id && planes.get(had)) planes.get(had).trail.splice(0, 99);
+  if (!quiet && source === 'REAL PLANES' && (id !== null || had !== null)) tell({ id }).catch(() => {});   // so the PC asks for the planes around it
+  if (id === null && selected === had && own && planes.get(had) && miles(own, planes.get(had).now) > 100) selected = null;   // off the scope
+  const p = target();
+  if (p) fetch(`/plane?call=${encodeURIComponent(p.call || '')}&type=${encodeURIComponent(p.type || '')}`).then((r) => r.json()).then((d) => { if (focus === id) { facts = d; facts.leg = pickLeg(d.route); } }).catch(() => {});
+  repaint(); layout();
+}
+setInterval(() => { if (!off && focus !== null && source === 'REAL PLANES') tell({ id: focus }).catch(() => {}); }, 20000);
+const miles = (a, b) => {                            // nautical miles round the globe
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 6880 * Math.asin(Math.sqrt(Math.min(1, h)));
+};
+const course = (p, to) => {                          // degrees, along the great circle
+  const d = rad(to.lon - p.lon), a = rad(p.lat), b = rad(to.lat);
+  return mod(Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d)) * 180 / Math.PI, 360);
+};
+// The route list is keyed by flight number and can be out of date, so only believe a leg the plane is near and flying the right way along.
+function pickLeg(route) {
+  const p = target();
+  let best = null, least = 1.2;
+  for (let i = 0; route && p && i + 1 < route.length; i++) {
+    const [a, b] = [route[i], route[i + 1]], gone = miles(a, p), left = miles(p, b), bend = (gone + left - 40) / Math.max(40, miles(a, b));
+    const off = Math.abs(mod(course(p, b) - p.hdg + 180, 360) - 180);
+    const backward = gone < 120 && left > 250 ? p.vs < -300 : left < 120 && gone > 250 ? p.vs > 800 : gone > 120 && left > 120 && off > 80;   // landing where it should be leaving, and so on
+    if (!backward && bend < least) { least = bend; best = { from: a, to: b }; }
+  }
+  return best;
+}
+$('focus').onclick = () => setFocus(focus !== null && (selected === null || selected === focus) ? null : selected);
+
+let map = { coast: [], borders: [], airspace: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
 async function loadMap() {
-  if (mapBusy || (mapAt && Math.hypot(own.lat - mapAt.lat, dLon(own.lon, mapAt.lon) * Math.cos(rad(own.lat))) < .5)) return;
+  const me = here();
+  if (mapBusy || (mapAt && Math.hypot(me.lat - mapAt.lat, dLon(me.lon, mapAt.lon) * Math.cos(rad(me.lat))) < .5)) return;
   mapBusy = true;
-  const at = { lat: own.lat, lon: own.lon };
+  const at = { lat: me.lat, lon: me.lon };
   try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; } } catch {}
   mapBusy = false;
 }
@@ -159,16 +205,17 @@ const apart = (a, b) => Math.hypot(dLon(a.lon, b.lon) * 60 * Math.cos(rad(a.lat)
 function findHub(t) {
   if (t < hubAt) return;
   hubAt = t + 3000;
-  if (hub && apart(own, hub) < 60) return;          // keep it until we've left
-  const near = map.airports.map(([name, lat, lon, big]) => ({ name, lat, lon, big })).filter((a) => a.name).map((a) => ({ ...a, d: apart(own, a) })).sort((a, b) => a.d - b.d);
+  const me = here();
+  if (hub && apart(me, hub) < 60) return;           // keep it until we've left
+  const near = map.airports.map(([name, lat, lon, big]) => ({ name, lat, lon, big })).filter((a) => a.name).map((a) => ({ ...a, d: apart(me, a) })).sort((a, b) => a.d - b.d);
   hub = near.find((a) => a.big === 2 && a.d < 30) || near.find((a) => a.big && a.d < 40) || near[0] || null;
 }
 
 // --- geometry: miles from the middle, turned to the display, then pixels ---
 const dLon = (a, b) => mod(a - b + 180, 360) - 180;
 // the case's compass rose is magnetic, like a real one's; real planes are shown to true north
-const turn = () => (!own ? 0 : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
-let mid = null;                                    // what's in the middle: us, or the airport
+const turn = () => (!own ? 0 : target() ? (saved.headUp ? target().hdg : own.var || 0) : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
+let mid = null;                                    // what's in the middle: us, the airport, or the plane in focus
 let P = 1, cosT = 1, sinT = 0, cosLat = 1;
 function xy(lat, lon) {
   const e = dLon(lon, mid.lon) * 60 * cosLat, n = (lat - mid.lat) * 60, k = P / saved.range;
@@ -218,6 +265,11 @@ function drawMap() {
   };
   if (saved.states) trace(map.borders, `hsla(${color.map},.6)`, [10, 4, 2, 4]);
   if (saved.coast) trace(map.coast, `hsla(${color.map},.55)`, []);
+  if (saved.airspace) for (const [kind, style, dash] of [['B', .8, []], ['C', .6, [8, 4]], ['D', .45, [3, 4]]]) trace(map.airspace.filter((a) => a[0] === kind).map((a) => a[1]), `hsla(${color.map},${style})`, dash);
+  if (target() && facts && facts.leg) {              // the way to where it's going
+    const p = target(), to = facts.leg.to, way = rad(course(p, to) - turn()), far = Math.min(miles(p, to) / saved.range, 3) * P;
+    g.strokeStyle = rgba(.5); g.lineWidth = 1.5; g.setLineDash([2, 7]); g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(way) * far, -Math.cos(way) * far); g.stroke(); g.setLineDash([]);
+  }
   const shows = (big) => (saved.range > 30 ? big === 2 : saved.range > 10 ? big >= 1 : true);
   if (saved.runways) for (const [name, aLat, aLon, bLat, bLon] of map.runways) {
     if (!shows(mapSize.get(name) || 0)) continue;
@@ -260,13 +312,18 @@ function drawSweep(deg) {
 function drawOwn() {
   const [x, y] = xy(own.lat, own.lon);
   g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round';
-  if (own.fixed || mid !== own) { g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); g.stroke(); }
+  const f = target();
+  if (f) planeShape(0, 0, f.hdg);
+  else if (own.fixed || mid !== own) { g.beginPath(); g.moveTo(-7, 0); g.lineTo(7, 0); g.moveTo(0, -7); g.lineTo(0, 7); g.stroke(); }
   if (own.fixed || Math.hypot(x, y) > P - 14) return;
   if (mid !== own) text('YOU', x, y + 22, 13, 1, 600);
+  planeShape(x, y, own.hdg || 0);
+}
+function planeShape(x, y, hdg) {
   g.save();
   g.translate(x, y);
-  g.rotate(rad((own.hdg || 0) - turn()));
-  g.strokeStyle = '#e8fff0'; g.beginPath();
+  g.rotate(rad(hdg - turn()));
+  g.strokeStyle = '#e8fff0'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath();
   { g.moveTo(0, -11); g.lineTo(0, 10); g.moveTo(-10, -1); g.lineTo(10, -1); g.moveTo(-5, 9); g.lineTo(5, 9); }
   g.stroke(); g.restore();
 }
@@ -289,20 +346,27 @@ function drawPlanes(t) {
     const p = list[i].k.shown, q = list[j].k.shown;
     if (Math.abs(p.alt - q.alt) < 500 && apart(p, q) < 1.5) { list[i].alarm ||= 'CA'; list[j].alarm ||= 'CA'; }
   }
-  list.sort((a, b) => (b.id === selected) - (a.id === selected) || a.r - b.r);
+  list.sort((a, b) => (b.id === selected) - (a.id === selected) || (saved.mil && !!b.k.shown.mil - !!a.k.shown.mil) || a.r - b.r);
   const taken = list.map(({ x, y }) => [x - 6, y - 6, 12, 12]);
   // keep labels off the buttons, the top readout and the status line
   taken.push([-154, R * .63 - 30, 308, R * .15 + 56], [-30, R * .915 - 26, 60, 52], [-165, 40 - R, 330, 80]);
+  if (selected !== null || focus !== null) taken.push([-64, -R * .56 - 26, 128, 52]);
+  if (focus !== null) taken.push([-178, -R, 356, 144], [-R, -126, R - 222, 240], [222, -126, R - 222, 240]);
   let labels = 0;
   for (const q of list) {
-    const { k, x, y, a } = q, p = k.shown, sel = q.id === selected;
+    const { k, x, y, a } = q, p = k.shown, sel = q.id === selected, mil = saved.mil && p.mil;
+    if (q.id === focus) {                            // drawn in the middle, with the way it has come
+      if (k.trail.length) { g.strokeStyle = rgba(.5); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); for (const [lat, lon] of [...k.trail].reverse()) g.lineTo(...xy(lat, lon)); g.stroke(); }
+      continue;
+    }
     if (saved.trails) k.trail.forEach(([lat, lon], i) => { const [tx, ty] = xy(lat, lon); if (Math.hypot(tx, ty) < P) slash(tx, ty, 4, 3, rgba(a * .1 * (i + 1))); });
     const h = rad(p.hdg - turn()), len = Math.min(60, p.gs / 60 * P / saved.range);   // line = where it will be in a minute
     if (saved.course) { g.strokeStyle = rgba(a * .8); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(h) * len, y - Math.cos(h) * len); g.stroke(); }
     slash(x, y, 8, 5, q.alarm ? color.alarm : sel ? '#fff' : rgba(a));
     if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(x - 11, y - 11, 22, 22); }
+    if (mil) { g.strokeStyle = rgba(.9); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y - 13); g.lineTo(x + 13, y); g.lineTo(x, y + 13); g.lineTo(x - 13, y); g.closePath(); g.stroke(); }
     if ((labels >= 30 || !saved.labels) && !sel && !q.alarm) continue;
-    const l1 = (p.call || p.type || '?') + (q.alarm && ' ' + q.alarm), alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
+    const l1 = (p.call || p.type || '?') + (mil ? ' MIL' : '') + (q.alarm && ' ' + q.alarm), alt = String(Math.max(0, Math.round(p.alt / 100))).padStart(3, '0') + ' ', speed = alt + String(Math.round(p.gs / 10)).padStart(2, '0');
     const l2 = p.type && t % 5000 > 3000 ? alt + p.type : speed;             // speed and type take turns, as on a controller's scope
     g.font = mono(13, 600);
     const tw = Math.max(...[l1, speed, alt + p.type].map((s) => g.measureText(s).width)), th = 30;
@@ -322,6 +386,8 @@ function drawPlanes(t) {
 
 function drawReadout() {
   const P = R - 32;                                 // clear of the edge
+  if (target()) return drawFocus(target(), -P + 4);
+  if (performance.now() < noteUntil) { g.fillStyle = `hsla(${color.back},.82)`; g.fillRect(-165, -P + 10, 330, 40); text(note, 0, -P + 30, 16, 1, 600); return; }
   const k = selected !== null && planes.get(selected);
   if (k && k.shown) {
     const p = k.now;
@@ -340,6 +406,35 @@ function drawReadout() {
   }
 }
 
+// the plane in focus: who it is and where it's going across the top, how it's flying on the left, what it is on the right
+const fit = (s, n) => (s.length > n ? s.slice(0, n - 1) + '\u2026' : s);
+function drawFocus(p, y) {
+  const f = facts || {}, spec = f.spec || {}, leg = f.leg, glass = `hsla(${color.back},.92)`, comma = (n) => Math.round(n).toLocaleString('en-US');
+  g.fillStyle = glass; g.fillRect(-172, y, 344, 104);
+  text(p.call || '?', 0, y + 14, 21, 1, 600);
+  text(fit([f.airline, p.reg !== p.call && p.reg].filter(Boolean).join('  '), 36), 0, y + 35, 13, .8);
+  text(fit(spec.name || p.type || 'Type not known', 34), 0, y + 53, 14, 1, 600);
+  if (leg) {
+    const gone = miles(leg.from, p), left = miles(p, leg.to), x = -90 + 180 * gone / Math.max(1, gone + left), min = Math.round(left / Math.max(100, p.gs) * 60);
+    text(leg.from.code, -102, y + 74, 15, 1, 600, 'right'); text(leg.to.code, 102, y + 74, 15, 1, 600, 'left');
+    g.strokeStyle = rgba(.35); g.lineWidth = 2; g.beginPath(); g.moveTo(-90, y + 74); g.lineTo(90, y + 74); g.stroke();
+    g.strokeStyle = rgba(1); g.lineWidth = 3; g.beginPath(); g.moveTo(-90, y + 74); g.lineTo(x, y + 74); g.stroke();
+    g.fillStyle = rgba(1); g.beginPath(); g.arc(x, y + 74, 4.5, 0, 7); g.fill();
+    text(fit(leg.to.city, 16) + `  ${comma(left)} NM` + (p.gs > 100 && left > 40 ? `  ${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} LEFT` : ''), 0, y + 94, 13, .85);
+  } else text(source === 'REAL PLANES' && facts ? 'Route not listed' : '', 0, y + 74, 13, .6);
+  const column = (x0, x, align, rows) => {
+    rows = rows.filter((q) => q[1]).slice(0, 6);
+    if (!rows.length) return;
+    g.fillStyle = glass; g.fillRect(x0, -122, 138, rows.length * 39 + 2);
+    rows.forEach(([name, value], i) => { text(name, x, -110 + i * 39, 11, .6, 400, align); text(value, x, -94 + i * 39, 16, 1, 600, align); });
+  };
+  const deg = (d) => String(mod(Math.round(d - (own.var || 0)) - 1, 360) + 1).padStart(3, '0') + '\u00b0';
+  column(-360, -352, 'left', [['ALTITUDE', comma(p.alt) + ' FT'], ['AUTOPILOT SET TO', p.set && comma(Math.round(p.set / 100) * 100) + ' FT'],
+    ['CLIMB', Math.abs(p.vs) < 100 ? 'LEVEL' : (p.vs > 0 ? '+' : '\u2212') + comma(Math.abs(p.vs)) + ' FPM'], ['GROUND SPEED', p.gs + ' KT'], ['TRACK', deg(p.hdg)], ['SQUAWK', p.sq]]);
+  column(222, 352, 'right', [['ENGINES', spec.engines], ['WINGSPAN', spec.span && spec.span + ' FT'], ['LENGTH', spec.length && spec.length + ' FT'],
+    ['MAX TAKEOFF', spec.weight && comma(spec.weight) + ' LB'], ['LANDING SPEED', spec.landing && spec.landing + ' KT'], ['WAKE', spec.wake]]);
+}
+
 let lastDeg = 0;
 function frame(t) {
   if (off) return;
@@ -350,17 +445,25 @@ function frame(t) {
   bg.addColorStop(0, color.glow); bg.addColorStop(1, color.edge);
   g.fillStyle = bg; circle(R); g.fill();
   const deg = mod(t / SWEEP * 360, 360);
+  const pick = selected !== null || focus !== null, word = focus !== null && (selected === null || selected === focus) ? 'UNFOCUS' : 'FOCUS';
+  if ($('focus').classList.contains('on') !== pick) $('focus').classList.toggle('on', pick);
+  if ($('focus').textContent !== word) $('focus').textContent = word;
   const linked = heard && t - heard < 5000, lamp = linked ? own ? 'on' : 'wait' : '';
   if ($('lamp').className !== lamp) $('lamp').className = lamp;
   if (own && linked) {
     findHub(t);
-    mid = saved.tower && hub ? hub : own;
+    mid = target() || (saved.tower && hub ? hub : own);
     cosLat = Math.cos(rad(mid.lat)); cosT = Math.cos(rad(turn())); sinT = Math.sin(rad(turn()));
     for (const [id, k] of planes) {
-      if (t - k.at > 12000) { planes.delete(id); if (id === selected) selected = null; continue; }
+      if (t - k.at > (id === focus ? 45000 : 12000)) {
+        planes.delete(id);
+        if (id === selected) selected = null;
+        if (id === focus) { note = 'LOST ' + (k.now.call || 'IT'); noteUntil = t + 5000; setFocus(null); }
+        continue;
+      }
       const b = bearing(...xy(k.now.lat, k.now.lon));
-      if (!saved.sweep ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
-        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); if (k.trail.length > 5) k.trail.shift(); }
+      if (!saved.sweep || id === focus ? t - k.shownAt > SWEEP || !k.shown : mod(b - lastDeg, 360) < mod(deg - lastDeg, 360)) {   // the beam just crossed it
+        if (k.shown) { k.trail.push([k.shown.lat, k.shown.lon]); while (k.trail.length > (id === focus ? 120 : 5)) k.trail.shift(); }
         k.shown = k.now; k.shownAt = t;
       }
     }
@@ -429,15 +532,17 @@ panel = PAGES[1].page;
 label('SHOW ON THE MAP', -150);
 toggle('COASTLINES', 'coast', -136, -100); toggle('STATE LINES', 'states', 136, -100);
 toggle('AIRPORTS', 'airports', -136, -34); toggle('RUNWAYS', 'runways', 136, -34);
+toggle('AIRSPACE', 'airspace', 0, 32);
 
 panel = PAGES[2].page;
 label('SHOW WITH EACH PLANE', -190);
 toggle('LABELS', 'labels', -136, -145); toggle('TRAILS', 'trails', 136, -145);
 toggle('COURSE LINES', 'course', -136, -83); toggle('CLOSE CALLS', 'close', 136, -83);
-label('HIDE PLANES OUTSIDE THESE HEIGHTS', -18);
-toggle('HEIGHT FILTER', 'alt', 0, 28);
+toggle('MARK MILITARY', 'mil', 0, -21);
+label('HIDE PLANES OUTSIDE THESE HEIGHTS', 38);
+toggle('HEIGHT FILTER', 'alt', 0, 82);
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24, 28, 32, 36, 40, 45, 60];   // thousands of feet
-for (const [k, name, y] of [['low', 'FROM', 92], ['high', 'UP TO', 152]]) {
+for (const [k, name, y] of [['low', 'FROM', 143], ['high', 'UP TO', 204]]) {
   const move = (d) => () => {
     const v = LEVELS[LEVELS.indexOf(saved[k]) + d];
     if (v !== undefined && (k === 'low' ? v < saved.high : v > saved.low)) { saved[k] = v; save(); }
@@ -486,8 +591,8 @@ $('menuOpen').onclick = () => $('menu').classList.add('on');
 // --- search: its own keyboard, because the case covers most of the iPad's ---
 panel = $('search');
 let query = '', asked = 0, hits = [];
-const hitButtons = [0, 1, 2, 3].map((i) => key('', 0, -222 + i * 54, 0, () => hits[i] && goTo(hits[i]), 'hit'));
-['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].forEach((row, r) => [...row].forEach((c, i) => key(c, (i - (row.length - 1) / 2) * 56, 10 + r * 60, 50, () => type(c))));
+const hitButtons = [0, 1, 2].map((i) => key('', 0, -222 + i * 54, 0, () => hits[i] && choose(hits[i]), 'hit'));
+['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].forEach((row, r) => [...row].forEach((c, i) => key(c, (i - (row.length - 1) / 2) * 56, -50 + r * 60, 50, () => type(c))));
 key('SPACE', -62, 190, 190, () => type(' '));
 key('DELETE', 98, 190, 110, () => type(null));
 key('CLOSE', -96, 262, 120, () => showSearch(false));
@@ -499,7 +604,7 @@ $('find').onclick = () => showSearch(true);
 function showSearch(on) { $('search').classList.toggle('on', on); query = ''; showHits([]); }
 function showHits(list) {
   hits = list;
-  $('query').textContent = query || 'City and state';
+  $('query').textContent = query || 'City, airport or flight';
   $('query').classList.toggle('empty', !query);
   hitButtons.forEach((b, i) => {
     const none = i === 0 && !list.length && query.trim().length > 2;
@@ -510,24 +615,38 @@ function showHits(list) {
 }
 async function type(c) {
   query = c === null ? query.slice(0, -1) : (query + c).replace(/^ +| (?= )/g, '').slice(0, 24);
-  $('query').textContent = query || 'City and state';
+  $('query').textContent = query || 'City, airport or flight';
   $('query').classList.toggle('empty', !query);
   const mine = ++asked;
   let list = [];
   try { list = await (await fetch('/search?q=' + encodeURIComponent(query))).json(); } catch {}
-  if (mine === asked) showHits(list);
+  if (mine === asked) showHits([...(looksLikeFlight(query) ? [{ label: 'Flight ' + query.trim(), flight: query.trim() }] : []), ...list]);
+}
+const looksLikeFlight = (q) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9 ]{3,8}$/.test(q.trim());
+const choose = (hit) => (hit.flight ? goToFlight(hit.flight) : goTo(hit));
+async function goToFlight(flight) {
+  const mine = ++asked;
+  hitButtons[0].textContent = 'Looking\u2026';
+  let word = 'Could not reach the plane list';
+  try {
+    const r = await tell({ flight });
+    if (r.ok) { wanted = (await r.json()).id; setTimeout(() => { wanted = null; }, 15000); return showSearch(false); }
+    if (r.status === 404) word = flight + ' isn\u2019t in the air right now';
+  } catch {}
+  if (mine === asked) hitButtons[0].textContent = word;
 }
 async function goTo(p) {
   asked++;
+  if (focus !== null) setFocus(null);
   showSearch(false);
   try { await fetch('/goto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) }); } catch {}
 }
 addEventListener('keydown', (e) => {                // a real keyboard works too
   if (!$('search').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') showSearch(false);
-  else if (e.key === 'Enter') { if (hits[0]) goTo(hits[0]); }
+  else if (e.key === 'Enter') { if (hits[0]) choose(hits[0]); }
   else if (e.key === 'Backspace') type(null);
-  else if (/^[a-z ,]$/i.test(e.key)) type(e.key.toUpperCase());
+  else if (/^[a-z0-9 ,]$/i.test(e.key)) type(e.key.toUpperCase());
   else return;
   e.preventDefault();
 });

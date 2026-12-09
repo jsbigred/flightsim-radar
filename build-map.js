@@ -1,5 +1,5 @@
 // Makes public/map.json: world coastlines and country borders (Natural Earth, public domain), US state lines (us-atlas),
-// airports (airport-data-js, CC BY 4.0), runways (OurAirports, public domain, trimmed into data/runways.json) and cities for the search (GeoNames, CC BY 4.0).
+// airports (airport-data-js, CC BY 4.0), runways (OurAirports, public domain, trimmed into data/runways.json), US airspace (FAA, public domain, trimmed into data/airspace.json) and cities for the search (GeoNames, CC BY 4.0).
 const fs = require('node:fs'), path = require('node:path');
 const topojson = require('topojson-client');
 const airports = require('airport-data-js');
@@ -19,6 +19,8 @@ const airports = require('airport-data-js');
   const world = require('world-atlas/countries-10m.json'), us = require('us-atlas/states-10m.json'), shared = (a, b) => a !== b;
   const borders = [...pieces(topojson.mesh(world, world.objects.countries, shared)), ...pieces(topojson.mesh(us, us.objects.states, shared))];
   const runways = require('./data/runways.json');
+  // the controlled airspace around US airports: classes B, C and D
+  const airspace = require('./data/airspace.json').flatMap(([kind, ring]) => pieces({ coordinates: [ring.map(([lat, lon]) => [lon, lat])] }).map((p) => ({ kind, ...p })));
   const list = [];
   for (const [type, big] of [['large_airport', 2], ['medium_airport', 1], ['small_airport', 0]]) {
     for (const a of await airports.getAirportsByType(type)) {
@@ -31,6 +33,6 @@ const airports = require('airport-data-js');
     .map((c) => [c.name, c.country, c.country === 'US' ? c.adminCode : '', +c.loc.coordinates[1].toFixed(3), +c.loc.coordinates[0].toFixed(3)]);
   const out = path.join(__dirname, 'public', 'map.json');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify({ coast, borders, runways, airports: list, cities }));
+  fs.writeFileSync(out, JSON.stringify({ coast, borders, airspace, runways, airports: list, cities }));
   console.log(`map.json: ${coast.length} coast and ${borders.length} border pieces, ${runways.length} runways, ${list.length} airports, ${cities.length} cities, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);
 })();

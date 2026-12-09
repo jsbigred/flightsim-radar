@@ -117,7 +117,8 @@ const num = (x) => (Number.isFinite(x) ? x : 0), short = (s) => clean(typeof s =
 const parseLive = (json) => (Array.isArray(json?.ac) ? json.ac.slice(0, 1500) : [])
   .filter((a) => a && typeof a.hex === 'string')
   .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro))   // alt_baro is "ground" when parked
-  .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: num(a.track), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk] }));
+  .map((a) => ({ id: short(a.hex), call: short(a.flight) || short(a.r) || short(a.hex), type: short(a.t), lat: a.lat, lon: a.lon, alt: a.alt_baro, hdg: num(a.track), gs: num(a.gs), vs: num(a.baro_rate), em: EMERGENCY[a.squawk],
+    reg: short(a.r), sq: /^[0-7]{4}$/.test(a.squawk) ? a.squawk : '', mil: !!(num(a.dbFlags) & 1), set: num(a.nav_altitude_mcp) }));   // set: the altitude dialled into the autopilot
 
 // Reads an answer from the internet, but never more than 5 MB of it.
 async function smallJson(r) {
@@ -128,18 +129,21 @@ async function smallJson(r) {
 
 // Real aircraft from adsb.lol (open data, ODbL). wanted() keeps it quiet unless someone is watching with no sim running.
 function live({ place, wanted, log = console.log }) {   // place: {lat, lon, name}
-  let latest = null, nextAt = 0, failed = false, limited = 0;
+  let latest = null, nextAt = 0, failed = false, limited = 0, follow = null, foundAt = 0;   // follow: {id, lat, lon, until}, the plane to keep in the middle of the search area
   const EVERY = 20000;   // adsb.lol allows 500 requests a day, so about 2.7 hours of watching; planes coast in between
   setInterval(async () => {
+    if (follow && Date.now() > follow.until) follow = null;   // nobody is watching it any more
     if (!wanted() || Date.now() < Math.max(nextAt, limited)) return;
     nextAt = Date.now() + EVERY;
-    const asked = place;
+    const asked = place, chased = follow, at = chased || place;
     try {
-      const r = await fetch(`https://api.adsb.lol/v2/point/${asked.lat}/${asked.lon}/90`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+      const r = await fetch(`https://api.adsb.lol/v2/point/${at.lat}/${at.lon}/90`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
       if (r.status === 429) limited = Date.now() + 1000 * Math.max(60, Number(r.headers.get('retry-after')) || 0);
       if (!r.ok) throw new Error('the feed answered ' + r.status);
       const planes = parseLive(await smallJson(r));
-      if (asked !== place) return;   // someone searched for another place meanwhile
+      if (asked !== place || chased !== follow) return;   // someone searched for another place or plane meanwhile
+      const prey = chased && planes.find((p) => p.id === chased.id);
+      if (prey) Object.assign(chased, { lat: prey.lat, lon: prey.lon });
       latest = { planes, at: Date.now() };
       failed = false;
     } catch (e) {
@@ -147,7 +151,30 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
       failed = true;
     }
   }, 1000);
-  return { name: 'REAL PLANES', goTo(p) { place = p; latest = null; nextAt = Math.min(nextAt, Date.now() + 2000); }, get() {
+  const soon = () => { nextAt = Math.min(nextAt, Date.now() + 2000); }, WATCH = 60000;
+  return { name: 'REAL PLANES', goTo(p) { place = p; latest = follow = null; soon(); },
+  has: (call) => !!latest && latest.planes.some((p) => p.call === call),
+  follow(id) {   // the page repeats this while it's following
+    if (follow && follow.id === id) return void (follow.until = Date.now() + WATCH);
+    const p = latest && latest.planes.find((q) => q.id === id);
+    if (!p && !follow) return;
+    follow = p ? { id, lat: p.lat, lon: p.lon, until: Date.now() + WATCH } : null;
+    soon();
+  },
+  async find(call) {   // a flight anywhere in the world -> its id, or null if it isn't in the air
+    if (Date.now() < Math.max(limited, foundAt + 1500)) throw new Error('too soon');
+    foundAt = Date.now();
+    const r = await fetch('https://api.adsb.lol/v2/callsign/' + call, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('the feed answered ' + r.status);
+    const [p] = parseLive(await smallJson(r));
+    if (!p) return null;
+    follow = { id: p.id, lat: p.lat, lon: p.lon, until: Date.now() + WATCH };
+    latest = { planes: [p], at: Date.now() };
+    failed = false;
+    soon();
+    return p.id;
+  },
+  get() {
     const age = latest ? Date.now() - latest.at : 0;
     const old = age > 90000;
     if (failed && (!latest || old)) return null;
@@ -156,4 +183,4 @@ function live({ place, wanted, log = console.log }) {   // place: {lat, lon, nam
   } };
 }
 
-module.exports = { msfs, xplane, live, coast, parseLive, cleanType };
+module.exports = { msfs, xplane, live, coast, parseLive, cleanType, smallJson };

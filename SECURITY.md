@@ -1,13 +1,13 @@
 # Security
 
-For whoever has to decide whether to run this. Checked 2026-12-07 for version 1.1.
+For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.2.
 
 ## What it does on the PC
 
 | | |
 |---|---|
 | Listens on | TCP 8080, IPv4 only, plain HTTP, no login |
-| Talks to | `api.adsb.lol` over HTTPS for real planes (it sends the map position you picked), and the sim on the same PC. Nothing else: no accounts, no tracking, no updates |
+| Talks to | `api.adsb.lol` over HTTPS for real planes (it sends the map position you picked, or the flight you searched for or are following), `vrs-standing-data.adsb.lol` over HTTPS for an airline flight's route when you focus on a real plane (it sends the flight number), and the sim on the same PC. Nothing else: no accounts, no tracking, no updates |
 | Writes | `config.json` next to the exe, and nothing else |
 | Needs | No admin rights, no installer, no service. Nothing starts with Windows unless you set that up |
 | Sim access | Reads plane positions only. It never sends the sim commands |

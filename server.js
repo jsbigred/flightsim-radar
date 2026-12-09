@@ -1,6 +1,6 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
 const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
-const sources = require('./sources.js'), { makeSearch } = require('./places.js');
+const sources = require('./sources.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall } = require('./planes.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
 
@@ -16,13 +16,13 @@ function loadConfig() {
   return c;
 }
 
-// Coastline and border pieces, airports and runways near a point.
+// Coastline, border and airspace pieces, airports and runways near a point.
 function nearby(map, lat, lon, deg = 2) {
   const wide = deg / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
   const dLon = (x) => ((x - lon + 540) % 360) - 180;
-  const lines = (list) => list.filter(({ box: [s, w, n, e] }) => s < lat + deg && n > lat - deg && (dLon(w) < wide && dLon(e) > -wide)).map((c) => c.pts);
+  const near = (list) => list.filter(({ box: [s, w, n, e] }) => s < lat + deg && n > lat - deg && (dLon(w) < wide && dLon(e) > -wide)), lines = (list) => near(list).map((c) => c.pts);
   return {
-    coast: lines(map.coast), borders: lines(map.borders),
+    coast: lines(map.coast), borders: lines(map.borders), airspace: near(map.airspace).map(({ kind, pts }) => [kind, pts]),
     runways: map.runways.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
     airports: map.airports.filter(([, a, b]) => Math.abs(a - lat) < deg && Math.abs(dLon(b)) < wide),
   };
@@ -53,25 +53,36 @@ const SAFE = {   // the browser runs only the script and style we shipped, loads
 };
 const MAX_SCREENS = 8;
 
-function createServer({ map, snapshot, search = () => [], goTo = () => {}, clients = new Set() }) {
+// Body of a "follow" request: {id} of a plane on the scope, {id: null} to stop, or {flight} to find one by its number. Throws if it isn't one.
+function parseFollow(body) {
+  const { id, flight } = JSON.parse(body);
+  if (id === null || (typeof id === 'string' && /^~?[0-9a-z]{1,8}$/i.test(id))) return { id };
+  if (typeof flight === 'string' && flightCall(flight)) return { flight: flightCall(flight) };
+  throw new Error('bad plane');
+}
+
+function createServer({ map, snapshot, search = () => [], goTo = () => {}, follow = () => {}, details = () => ({}), clients = new Set() }) {
   const pages = { '/': [PAGE, 'text/html; charset=utf-8'], '/icon.png': [asset('icon.png'), 'image/png'] };
   const server = http.createServer({ maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 5000 }, (req, res) => {
     for (const [k, v] of Object.entries(SAFE)) res.setHeader(k, v);
     if (!isOurs(req.headers.host)) return res.writeHead(403, { 'content-type': 'text/plain' }).end('Use the address shown in the radar window on the PC.');
     const url = URL.parse(req.url, 'http://x');
     if (!url || !req.url.startsWith('/')) return res.writeHead(400).end();
-    if (req.method === 'POST' && url.pathname === '/goto') {
+    if (req.method === 'POST' && (url.pathname === '/goto' || url.pathname === '/follow')) {
       // other websites can't post here through someone's browser: the sender must be our own page, and it must be JSON
       const from = req.headers.origin;
       if (from && from.toLowerCase() !== 'http://' + req.headers.host.toLowerCase()) return res.writeHead(403).end();
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return res.writeHead(415).end();
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 1000) req.destroy(); });
-      req.on('end', () => {
-        let place;
-        try { place = parseGoTo(body); } catch { return res.writeHead(400).end(); }
-        goTo(place);
-        res.writeHead(204).end();
+      req.on('end', async () => {
+        let what;
+        try { what = (url.pathname === '/goto' ? parseGoTo : parseFollow)(body); } catch { return res.writeHead(400).end(); }
+        if (url.pathname === '/goto') { goTo(what); return res.writeHead(204).end(); }
+        try {
+          const id = await follow(what);
+          if (what.flight) res.writeHead(id ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify({ id })); else res.writeHead(204).end();
+        } catch { res.writeHead(502).end(); }
       });
       return;
     }
@@ -85,6 +96,11 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, clien
       const lat = parseFloat(url.searchParams.get('lat')), lon = parseFloat(url.searchParams.get('lon'));
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return res.writeHead(400).end();
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(nearby(map, lat, lon)));
+    }
+    if (url.pathname === '/plane') {
+      const [call, type] = ['call', 'type'].map((k) => (url.searchParams.get(k) || '').slice(0, 10).toUpperCase());
+      Promise.resolve(details(call, type)).then((d) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)), () => res.writeHead(502).end());
+      return;
     }
     if (url.pathname === '/events') {
       if (clients.size >= MAX_SCREENS) return res.writeHead(503).end();
@@ -115,18 +131,29 @@ function main() {
     config.realPlanesNear = place;
     try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n'); } catch (e) { console.log('Could not remember that place:', e.message); }
   };
-  const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), em: p.em, fixed: p.fixed, var: Math.round(p.var || 0) });
+  const follow = async ({ id, flight }) => {
+    if (!flight) return live.follow(id);
+    const found = await live.find(flight);
+    if (found) away = simRunning();   // leave the flight on the scope to go and look at this one
+    return found;
+  };
+  const round = (p) => ({ id: p.id, call: p.call, type: p.type, lat: +p.lat.toFixed(5), lon: +p.lon.toFixed(5), alt: Math.round(p.alt), hdg: Math.round(p.hdg), gs: Math.round(p.gs), vs: Math.round(p.vs || 0), em: p.em, fixed: p.fixed, var: Math.round(p.var || 0),
+    reg: p.reg || undefined, sq: p.sq || undefined, mil: p.mil || undefined, set: p.set || undefined });
+  let real = false;      // showing real planes, not a sim's
+  const look = makeDetails();
   const snapshot = () => {
     const flying = simRunning();
     if (!flying) away = false;
+    real = false;
     for (const s of away ? [live] : [...sims, live]) {
       const d = s.get();
+      real = s === live;
       if (d) return { source: s.name, place: d.place, flying, own: round(d.own), planes: d.planes.map(round) };
     }
     return { source: null, flying, own: null, planes: [] };
   };
   const map = JSON.parse(asset('map.json'));
-  const server = createServer({ map, snapshot, clients, goTo, search: makeSearch(map.cities, map.airports) });
+  const server = createServer({ map, snapshot, clients, goTo, follow, details: (call, type) => look(call, type, real && live.has(call)), search: makeSearch(map.cities, map.airports) });
   server.on('error', (e) => fatal(e.code === 'EADDRINUSE' ? new Error(`Port ${config.port} is already in use. Is the radar already running? If not, change "port" in config.json.`) : e));
   server.listen(config.port, '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
     const ips = Object.entries(os.networkInterfaces()).filter(([n]) => !/vEthernet|VMware|VirtualBox|Tailscale|WSL/i.test(n)).flatMap(([, a]) => a)
