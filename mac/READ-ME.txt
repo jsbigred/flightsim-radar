@@ -13,7 +13,7 @@ To stop it, close the Terminal window.
 
 USE IT
 - Click a plane for its details. Double-click it to follow it.
-- Scroll to zoom.
+- Scroll to zoom, from 6 to 250 miles. Drag the map to look around; RECENTER puts it back.
 - SEARCH takes a city, an airport, or a flight number like DL685.
 - The button right of the power button opens the quick menu.
 - Keys: S search, Q quick menu, M menu, F follow, N turn the picture, Esc back.

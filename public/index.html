@@ -115,7 +115,7 @@ const canvas = $('c'), scope = canvas.getContext('2d');
 const sheet = document.createElement('canvas'), chart = sheet.getContext('2d'), EDGE = 16;   // the map, kept as a picture a little bigger than the scope, so it's only drawn when it has to move
 const shower = document.createElement('canvas'), wet = shower.getContext('2d');   // the rain, drawn whole and then laid over the map
 let g = scope;
-const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10 };   // nautical miles shown, as on the case's RANGE SELECT knob: miles between rings
+const MARKS = { 6: 1, 10: 2, 20: 5, 30: 5, 60: 10, 120: 20, 250: 50 };   // nautical miles shown (the case's RANGE SELECT knob stops at 60): miles between rings
 const RANGES = Object.keys(MARKS).map(Number);
 const SWEEP = 4800;                                // ms per turn: airport radars turn at 12.5 rpm
 // name: hue, saturation, lightness
@@ -188,7 +188,8 @@ function layout() {
   $('dim').style.opacity = saved.dim;
 }
 addEventListener('resize', layout);
-const step = (d) => { saved.range = RANGES[Math.min(RANGES.length - 1, Math.max(0, RANGES.indexOf(saved.range) + d))]; repaint(); save(); };
+const far = () => saved.range > 60;                // the PC then asks for planes 250 miles round instead of 90
+const step = (d) => { const was = far(); saved.range = RANGES[Math.min(RANGES.length - 1, Math.max(0, RANGES.indexOf(saved.range) + d))]; repaint(); save(); if (far() !== was) connect(); };
 $('less').onclick = () => step(-1);
 $('more').onclick = () => step(1);
 let wheeled = 0;
@@ -203,11 +204,11 @@ const mine = { now: null, at: 0 };   // our own plane, or the place being watche
 const planes = new Map();      // id -> {now: latest report, at, shown: what the sweep last painted, shownAt, trail}
 let es;
 let off = false;
-function connect() { if (es) es.close(); es = new EventSource('/events' + (saved.vatsim ? '?vatsim' : '')); es.onmessage = report; }
+function connect() { if (es) es.close(); es = new EventSource('/events?' + [saved.vatsim && 'vatsim', far() && 'far'].filter(Boolean).join('&')); es.onmessage = report; }
 function report(e) {
   const d = JSON.parse(e.data), t = performance.now();
   heard = t;
-  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = mine.pos = null; if (focus !== null) setFocus(null, true); }
+  if (d.source !== source || (d.place || '') !== place) { planes.clear(); selected = hub = mine.pos = pan = null; if (focus !== null) setFocus(null, true); }
   source = d.source; place = d.place || ''; flying = d.flying; own = d.own; mine.now = own; mine.at = t;
   $('back').style.visibility = flying ? 'visible' : 'hidden';
   for (const p of d.planes) {
@@ -227,7 +228,7 @@ const here = () => target() || own;
 const tell = (what) => fetch('/follow', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...what, vatsim: saved.vatsim }) });
 function setFocus(id, quiet) {
   const had = focus;
-  focus = id; facts = hub = null; hubAt = 0; focusAt = performance.now(); for (const n of Object.keys(dials)) delete dials[n];
+  focus = id; facts = hub = pan = null; hubAt = 0; focusAt = performance.now(); for (const n of Object.keys(dials)) delete dials[n];
   if (id !== null) wanted = null;
   if (had !== null && had !== id && planes.get(had)) planes.get(had).trail.splice(0, 99);
   if (!quiet && online() && (id !== null || had !== null)) tell({ id }).catch(() => {});   // so the PC asks for the planes around it
@@ -257,15 +258,15 @@ function pickLeg(route) {
   }
   return best;
 }
-$('focus').onclick = () => setFocus(focus !== null && (selected === null || selected === focus) ? null : selected);
+$('focus').onclick = () => (pan && focus === null && selected === null ? void (pan = null) : setFocus(focus !== null && (selected === null || selected === focus) ? null : selected));
 
 let map = { land: [], lakes: [], coast: [], rivers: [], roads: [], cities: [], borders: [], airspace: [], runways: [], airports: [] }, mapSize = new Map(), mapAt = null, mapBusy = false;
 async function loadMap() {
-  const me = here();
-  if (mapBusy || (mapAt && Math.hypot(me.lat - mapAt.lat, dLon(me.lon, mapAt.lon) * Math.cos(rad(me.lat))) < .5)) return;
+  const me = pan || here(), deg = Math.round(Math.max(2, saved.range / 60 + .9) * 10) / 10;   // degrees round the middle: enough for the range shown
+  if (mapBusy || (mapAt && mapAt.deg === deg && Math.hypot(me.lat - mapAt.lat, dLon(me.lon, mapAt.lon) * Math.cos(rad(me.lat))) < .5)) return;
   mapBusy = true;
-  const at = { lat: me.lat, lon: me.lon };
-  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; chartAt = null; } } catch {}
+  const at = { lat: me.lat, lon: me.lon, deg };
+  try { const r = await fetch(`/map?lat=${at.lat}&lon=${at.lon}&deg=${deg}`); if (r.ok) { map = await r.json(); mapSize = new Map(map.airports.map(([name, , , big]) => [name, big])); mapAt = at; hubAt = 0; chartAt = null; } } catch {}
   mapBusy = false;
 }
 
@@ -273,7 +274,7 @@ async function loadMap() {
 const tiles = new Map();                           // 'z/x/y' -> {img, look, pic, any, at, ok}
 function wetTiles() {                               // the ones in view
   if (!saved.rain || !online() || !eye || eye.lat < 22 || eye.lat > 51 || eye.lon < -128 || eye.lon > -64) return [];   // the radars cover the lower 48 states
-  const z = saved.range > 30 ? 7 : 8, n = 2 ** z, d = saved.range * 1.15 / 60, e = d / Math.cos(rad(eye.lat)), list = [];
+  const z = saved.range > 60 ? 6 : saved.range > 30 ? 7 : 8, n = 2 ** z, d = saved.range * 1.15 / 60, e = d / Math.cos(rad(eye.lat)), list = [];
   const col = (lon) => Math.floor((lon + 180) / 360 * n), row = (lat) => Math.floor((1 - Math.asinh(Math.tan(rad(lat))) / Math.PI) / 2 * n);
   for (let x = col(eye.lon - e); x <= col(eye.lon + e); x++) for (let y = row(eye.lat + d); y <= row(eye.lat - d); y++) list.push([z, x, y, n]);
   return list;
@@ -370,6 +371,7 @@ const dLon = (a, b) => mod(a - b + 180, 360) - 180;
 const turn = () => facing;
 const aim = () => (!own ? 0 : target() ? (saved.headUp ? target().hdg : own.var || 0) : saved.headUp && !own.fixed && !saved.tower ? own.hdg : own.var || 0);
 let mid = null;                                    // what's in the middle: us, the airport, or the plane in focus
+let pan = null;                                    // or where the map was dragged to
 let P = 1, cosT = 1, sinT = 0, cosLat = 1;
 let eye = null, eyeKey = '', gap = { lat: 0, lon: 0 }, zoom = saved.range, facing = 0;   // the view, which glides to wherever it should be
 function xy(lat, lon) {
@@ -391,7 +393,7 @@ function slide(k, t, dt) {
   k.pos = { lat: lat + k.off[0], lon: lon + k.off[1] };
 }
 function look(dt) {
-  const f = target(), c = f ? planes.get(focus).pos : mid === own ? mine.pos : mid, key = f ? 'plane ' + focus : mid === own ? 'own ' + source + place : 'hub ' + hub.name;
+  const f = target(), c = pan || (f ? planes.get(focus).pos : mid === own ? mine.pos : mid), key = pan ? 'pan' : f ? 'plane ' + focus : mid === own ? 'own ' + source + place : 'hub ' + hub.name;
   if (key !== eyeKey) {
     gap = eye ? { lat: eye.lat - c.lat, lon: dLon(eye.lon, c.lon) } : { lat: 0, lon: 0 };
     if (Math.hypot(gap.lat, gap.lon) > 3) gap = { lat: 0, lon: 0 };
@@ -421,7 +423,14 @@ const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a
 addEventListener('pointermove', (e) => {
   const q = fingers.get(e.pointerId);
   if (!q) return;
+  const sx = e.clientX - q.x, sy = e.clientY - q.y;
   q.x = e.clientX; q.y = e.clientY;
+  if (fingers.size === 1 && !pinch && eye && focus === null && (q.drag ||= Math.hypot(q.x - q.x0, q.y - q.y0) > 14)) {   // one finger or the mouse drags the map
+    const s = (saved.flip ? -1 : 1) / Z / (P / zoom), x = s * sx, y = s * sy, east = x * cosT - y * sinT, north = -x * sinT - y * cosT;   // miles the map moved
+    pan ||= { lat: eye.lat, lon: eye.lon };
+    pan = { lat: Math.max(-80, Math.min(80, pan.lat - north / 60)), lon: mod(pan.lon - east / 60 / cosLat + 180, 360) - 180 };
+    return;
+  }
   if (fingers.size !== 2 || !pinch) return;
   const k = spread() / pinch;
   if (k > 1.35 || k < .74) { step(k > 1 ? -1 : 1); pinch = spread(); }
@@ -507,7 +516,7 @@ function drawMap() {
   };
   if (saved.rivers) trace(map.rivers, `hsla(${color.wet},.42)`, [], 1.1);
   if (saved.roads) {
-    trace(map.roads.filter((q) => q[0] === 2).map((q) => q[1]), `hsla(${color.road},.3)`, [], 1);
+    if (saved.range <= 60) trace(map.roads.filter((q) => q[0] === 2).map((q) => q[1]), `hsla(${color.road},.3)`, [], 1);
     trace(map.roads.filter((q) => q[0] === 1).map((q) => q[1]), `hsla(${color.road},.62)`, [], 1.9);
   }
   if (saved.coast) trace(map.coast, `hsla(${color.wet},.85)`, [], 1.4);
@@ -644,7 +653,7 @@ let lockId = null, lockAt = 0;
 const rung = new Set();
 const arrow = (p) => (p.vs > 300 ? '↑' : p.vs < -300 ? '↓' : ' ');
 function drawPlanes(t) {
-  const list = [], small = zoom > 40 ? .78 : zoom > 20 ? .9 : 1.05;
+  const list = [], small = zoom > 150 ? .5 : zoom > 80 ? .6 : zoom > 40 ? .78 : zoom > 20 ? .9 : 1.05;
   if (selected !== lockId) { lockId = selected; lockAt = t; }
   for (const [id, k] of planes) {
     if (!k.shown || !k.pos || !passes(k.shown)) continue;
@@ -786,7 +795,7 @@ function frame(t) {
   bg.addColorStop(0, color.glow); bg.addColorStop(1, color.edge);
   g.fillStyle = bg; circle(R); g.fill();
   const deg = mod(t / SWEEP * 360, 360);
-  const pick = selected !== null || focus !== null, word = focus !== null && (selected === null || selected === focus) ? 'UNFOCUS' : 'FOCUS';
+  const pick = selected !== null || focus !== null || !!pan, word = focus !== null && (selected === null || selected === focus) ? 'UNFOCUS' : selected === null ? 'RECENTER' : 'FOCUS';
   if ($('focus').classList.contains('on') !== pick) $('focus').classList.toggle('on', pick);
   if ($('focus').textContent !== word) $('focus').textContent = word;
   const linked = heard && t - heard < 5000, lamp = linked ? own ? 'on' : 'wait' : '';
@@ -1091,9 +1100,9 @@ addEventListener('keydown', (e) => {                // a real keyboard works too
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('search').classList.contains('on')) {
     const press = { '+': 'more', '=': 'more', '-': 'less', s: 'find', '/': 'find', m: 'menuOpen', n: 'mode', q: 'tune' }[e.key.toLowerCase()], menu = $('menu').classList.contains('on');
-    if (e.key === 'Escape') { if (menu) $('menu').classList.remove('on'); else if (quick.on) showQuick(false); else if (focus !== null) setFocus(null); else selected = null; }
+    if (e.key === 'Escape') { if (menu) $('menu').classList.remove('on'); else if (quick.on) showQuick(false); else if (focus !== null) setFocus(null); else if (selected === null) pan = null; else selected = null; }
     else if (menu) return;
-    else if (e.key.toLowerCase() === 'f') { if (selected !== null || focus !== null) $('focus').click(); }
+    else if (e.key.toLowerCase() === 'f') { if (selected !== null || focus !== null || pan) $('focus').click(); }
     else if (press) $(press).click();
     else return;
     return e.preventDefault();

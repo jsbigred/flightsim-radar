@@ -17,7 +17,7 @@ const parseVatsim = (json) => ({
     .map((c) => [c.callsign, c.frequency.replace(/0{1,2}$/, '')]),
 });
 
-function vatsim({ place, wanted, get = fetch, log = console.log, tick = 1000 }) {
+function vatsim({ place, wanted, get = fetch, log = console.log, tick = 1000, reach = () => 90 }) {
   let all = null, at = 0, nextAt = 0, busy = false, failed = false, follow = null;   // follow: {id, until}
   const EVERY = 15000, WATCH = 60000;   // they make a new list every 15 seconds
   setInterval(async () => {
@@ -55,7 +55,7 @@ function vatsim({ place, wanted, get = fetch, log = console.log, tick = 1000 }) 
       if (failed && (!all || old)) return null;
       if (follow && Date.now() > follow.until) follow = null;
       const planes = all && !old ? all.planes : [], mid = (follow && planes.find((p) => p.id === follow.id)) || place;
-      return { place: place.name, own: { lat: place.lat, lon: place.lon, hdg: 0, alt: 0, gs: 0, fixed: true }, planes: planes.filter((p) => apart(p, mid) < 95).map((p) => coast(p, age / 1000)) };
+      return { place: place.name, own: { lat: place.lat, lon: place.lon, hdg: 0, alt: 0, gs: 0, fixed: true }, planes: planes.filter((p) => apart(p, mid) < reach() + 5).map((p) => coast(p, age / 1000)) };
     } };
 }
 
@@ -83,7 +83,7 @@ function makeRain({ get = fetch } = {}) {
     if (png.readUInt32BE(0) !== 0x89504e47) throw new Error('not a picture');
     return png;
   }, 240000, 30000, 150);
-  return async (z, x, y) => ([7, 8].includes(z) && [x, y].every((n) => Number.isInteger(n) && n >= 0 && n < 2 ** z) ? one(`${z}/${x}/${y}`, z, x, y) : null);
+  return async (z, x, y) => ([6, 7, 8].includes(z) && [x, y].every((n) => Number.isInteger(n) && n >= 0 && n < 2 ** z) ? one(`${z}/${x}/${y}`, z, x, y) : null);
 }
 
 // --- weather at an airport, from the US government's Aviation Weather Center (public domain) ---

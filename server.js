@@ -83,7 +83,7 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
     if (url.pathname === '/map') {
       const lat = parseFloat(url.searchParams.get('lat')), lon = parseFloat(url.searchParams.get('lon'));
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return res.writeHead(400).end();
-      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(nearby(map, lat, lon)));
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(nearby(map, lat, lon, Math.min(6, Math.max(1, parseFloat(url.searchParams.get('deg')) || 2)))));
     }
     if (url.pathname === '/plane') {
       const [call, type] = ['call', 'type'].map((k) => (url.searchParams.get(k) || '').slice(0, 10).toUpperCase());
@@ -108,7 +108,7 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       const send = () => (res.writableLength > 1e6 ? res.destroy() : res.write(`data: ${JSON.stringify(snapshot(vatsim))}\n\n`));   // a stuck iPad must not pile up data here
       const timer = setInterval(send, 1000);
-      res.vatsim = vatsim;
+      res.vatsim = vatsim; res.far = url.searchParams.has('far');
       clients.add(res);
       req.on('close', () => { clearInterval(timer); clients.delete(res); });
       return send();
@@ -125,8 +125,9 @@ function main() {
   const sims = process.platform === 'win32' ? [sources.msfs(), sources.xplane()] : [sources.xplane()];   // Microsoft's sim is Windows only
   const simRunning = () => sims.some((s) => s.get());
   let away = false;   // looking at another place in the middle of a flight
-  const live = sources.live({ place: config.realPlanesNear, wanted: () => watched(false) });
-  const vatsim = online.vatsim({ place: config.realPlanesNear, wanted: () => watched(true) });
+  const reach = () => ([...clients].some((c) => c.far) ? 250 : 90);   // miles round the place: wider while a screen is zoomed out past 60
+  const live = sources.live({ place: config.realPlanesNear, wanted: () => watched(false), reach });
+  const vatsim = online.vatsim({ place: config.realPlanesNear, wanted: () => watched(true), reach });
   const watched = (v) => (away || !simRunning()) && [...clients].some((c) => c.vatsim === v);
   const goTo = (place) => {
     away = !!place && simRunning();

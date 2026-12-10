@@ -53,7 +53,8 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), rain, airport weather, planes on the ground, military markers, labels, trails, course lines, close-call warnings, a height filter
 - **Radar or color map**: the glowing scope with its sweep, or a flat map with blue water, green land and orange highways
 - **Planes as little planes or as radar bars.** Nine shapes, from jumbo jets to helicopters, and they can be colored by height
-- **Center on** your plane or on the nearest big airport, like a tower's scope
+- **Center on** your plane or on the nearest big airport, like a tower's scope. Or drag the map anywhere, and RECENTER brings it back
+- **6 to 250 miles** across the scope: zoomed out past 60, real planes come from 250 miles round instead of 90
 - **Seven colors**: green, yellow, amber, red, blue, purple, white
 - **Power button** that blanks the scope, and an amber lamp that shows through the console
 - **Distress codes** turn a real plane red: emergency, radio failure, hijack

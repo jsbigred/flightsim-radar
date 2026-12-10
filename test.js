@@ -104,6 +104,8 @@ test('real planes: the second feed stands in for the first', async () => {
   await ask('near', { lat: 1, lon: 1 });                                             // the first is left alone for a while
   assert.deepEqual(asked.slice(2), ['api.adsb.lol']);
   const fine = await sources.makeAsk(async () => new Response('{"ac":[]}'), 0)('near', { lat: 1, lon: 1 });
+  const wide = []; await sources.makeAsk(async (u) => { wide.push(u); return new Response('{"ac":[]}'); }, 0)('near', { lat: 1, lon: 2, dist: 250 });
+  assert.match(wide[0], /lat\/1\/lon\/2\/dist\/250$/);   // zoomed out: 250 miles round
   assert.deepEqual(fine, { planes: [], every: 5000 });
   assert.deepEqual((await sources.makeAsk(async () => new Response('', { status: 404 }), 0)('flight', 'DAL1')).planes, []);
   for (const body of ['junk', 'null', '{"ac":5}']) await assert.rejects(sources.makeAsk(async () => new Response(body), 0)('near', { lat: 1, lon: 1 }));

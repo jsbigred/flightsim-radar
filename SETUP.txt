@@ -35,7 +35,10 @@ USING IT
     SETUP   line up the circle, flip the picture
 - Real planes come from the volunteers of adsb.fi (https://adsb.fi), or adsb.lol when that can't answer.
 - A real plane sending a distress code turns red: EM emergency, RF radio failure, HJ hijack.
-- - and + change the distance shown. So does pinching, or a mouse wheel. NORTH UP and HEAD UP turn the picture.
+- - and + change the distance shown, from 6 to 250 miles. So does pinching, or a mouse wheel. NORTH UP and HEAD UP turn
+  the picture.
+- Drag the map with a finger or the mouse to look somewhere else. RECENTER puts it back. Real planes come from round the
+  place you searched for, so to watch somewhere far away, SEARCH for it.
 - SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. Type a flight
   number (DL685) or a tail number (N123AB) to find that plane and follow it, if it's in the air right now. In the
   middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return.

@@ -130,8 +130,8 @@ const smallJson = async (r) => JSON.parse(await small(r));
 
 // Real aircraft from volunteers with antennas. adsb.fi allows a request a second; adsb.lol, 500 a day, so it only stands in when adsb.fi can't answer.
 const FEEDS = [
-  { every: 5000, near: (p) => `https://opendata.adsb.fi/api/v3/lat/${p.lat}/lon/${p.lon}/dist/90`, flight: (call) => 'https://opendata.adsb.fi/api/v2/callsign/' + call },
-  { every: 20000, near: (p) => `https://api.adsb.lol/v2/point/${p.lat}/${p.lon}/90`, flight: (call) => 'https://api.adsb.lol/v2/callsign/' + call },
+  { every: 5000, near: (p) => `https://opendata.adsb.fi/api/v3/lat/${p.lat}/lon/${p.lon}/dist/${p.dist || 90}`, flight: (call) => 'https://opendata.adsb.fi/api/v2/callsign/' + call },
+  { every: 20000, near: (p) => `https://api.adsb.lol/v2/point/${p.lat}/${p.lon}/${p.dist || 90}`, flight: (call) => 'https://api.adsb.lol/v2/callsign/' + call },
 ];
 function makeAsk(get = fetch, gap = 1100) {
   const state = FEEDS.map(() => ({ rest: 0, fails: 0 }));   // rest: leave it alone until then
@@ -163,7 +163,7 @@ function makeAsk(get = fetch, gap = 1100) {
   };
 }
 // wanted() keeps it quiet unless someone is watching with no sim running.
-function live({ place, wanted, log = console.log, ask = makeAsk() }) {   // place: {lat, lon, name}
+function live({ place, wanted, log = console.log, ask = makeAsk(), reach = () => 90 }) {   // place: {lat, lon, name}
   let latest = null, nextAt = 0, failed = false, busy = false, follow = null, foundAt = 0;   // follow: {id, lat, lon, until}, the plane to keep in the middle of the search area
   setInterval(async () => {
     if (follow && Date.now() > follow.until) follow = null;   // nobody is watching it any more
@@ -172,7 +172,7 @@ function live({ place, wanted, log = console.log, ask = makeAsk() }) {   // plac
     nextAt = Date.now() + 5000;
     const began = Date.now(), asked = place, chased = follow;
     try {
-      const { planes, every } = await ask('near', chased || place);
+      const { planes, every } = await ask('near', { ...(chased || place), dist: reach() });
       busy = false;
       if (asked !== place || chased !== follow) return void (nextAt = 0);   // someone searched for another place or plane meanwhile
       nextAt = began + every;
