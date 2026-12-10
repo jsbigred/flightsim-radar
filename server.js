@@ -1,6 +1,6 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
 const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
-const sources = require('./sources.js'), online = require('./online.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf } = require('./planes.js'), { prepare, nearby } = require('./map.js');
+const sources = require('./sources.js'), online = require('./online.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf, typeSearch } = require('./planes.js'), { prepare, nearby } = require('./map.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
 
@@ -49,7 +49,7 @@ function parseFollow(body) {
   throw new Error('bad plane');
 }
 
-function createServer({ map, snapshot, search = () => [], goTo = () => {}, follow = () => {}, details = () => ({}), rain = async () => null, weather = async () => null, clients = new Set() }) {
+function createServer({ map, snapshot, search = () => [], goTo = () => {}, follow = () => {}, details = () => ({}), rain = async () => null, weather = async () => null, ofType = async () => [], clients = new Set() }) {
   const pages = { '/': [PAGE, 'text/html; charset=utf-8'], '/icon.png': [asset('icon.png'), 'image/png'] };
   const server = http.createServer({ maxHeaderSize: 8192, headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 5000 }, (req, res) => {
     for (const [k, v] of Object.entries(SAFE)) res.setHeader(k, v);
@@ -75,6 +75,12 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
       return;
     }
     if (req.method !== 'GET') return res.writeHead(405).end();
+    if (url.pathname === '/types') {                 // the nearest planes of a type that are flying, nearest the place being looked at
+      const code = (url.searchParams.get('code') || '').toUpperCase(), lat = parseFloat(url.searchParams.get('lat')), lon = parseFloat(url.searchParams.get('lon'));
+      if (!/^[A-Z0-9]{2,4}$/.test(code) || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return res.writeHead(400).end();
+      ofType(code, url.searchParams.has('vatsim'), { lat, lon }).then((d) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d)), () => res.writeHead(502).end());
+      return;
+    }
     if (url.pathname === '/search') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(search((url.searchParams.get('q') || '').slice(0, 100))));
     if (Object.hasOwn(pages, url.pathname)) {
       const [body, type] = pages[url.pathname];
@@ -163,18 +169,40 @@ function main() {
     return route && route.every(Boolean) ? { ...d, route } : d;
   };
   const report = online.makeWeather(), weather = async (id, v) => ({ ...(await report(id)), atc: v ? vatsim.atc(id) : [] });
-  const server = createServer({ map, snapshot, clients, goTo, follow, details, weather, rain: online.makeRain(), search: makeSearch(map.cities, map.airports) });
+  const ofType = async (code, v, at) => {
+    const all = (await (v ? vatsim : live).ofType(code)).filter((p) => !p.ground && flightCall(p.call || '') && Number.isFinite(p.lat));
+    return { count: all.length, planes: all.map((p) => ({ call: p.call, nm: Math.round(online.apart(p, at)), alt: Math.round(p.alt) })).sort((a, b) => a.nm - b.nm).slice(0, 3) };
+  };
+  const places = makeSearch(map.cities, map.airports), search = (q) => [...typeSearch(q).map((t) => ({ label: `Type ${t.code}, ${t.name}`, type: t.code })), ...places(q)];
+  const server = createServer({ map, snapshot, clients, goTo, follow, details, weather, ofType, rain: online.makeRain(), search });
   server.on('error', (e) => fatal(e.code === 'EADDRINUSE' ? new Error(`Port ${config.port} is already in use. Is the radar already running? If not, change "port" in config.json.`) : e));
   const alone = config.onlyThisComputer === true;   // the Mac version starts out this way: no iPad, and nobody else on the network can see it
   server.listen(config.port, alone ? '127.0.0.1' : '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
     const ips = Object.entries(os.networkInterfaces()).filter(([n]) => !/vEthernet|VMware|VirtualBox|Tailscale|WSL/i.test(n)).flatMap(([, a]) => a)
       .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
-    if (alone) return console.log(`\n  FLIGHT SIM RADAR\n\n  Open in your browser:\n\n      http://localhost:${config.port}\n\n  RUNNING. Close this window to stop the radar.\n`);
-    console.log('\n  FLIGHT SIM RADAR\n\n  On the iPad, open Safari and go to:\n');
+    const title = `\n  FLIGHT SIM RADAR ${version}\n  Help and updates: ${REPO}\n`;
+    setTimeout(checkForUpdate, 3000);                 // after the address is up, so it's the last thing in the window
+    setInterval(checkForUpdate, 6 * 3600000).unref();
+    if (alone) return console.log(`${title}\n  Open in your browser:\n\n      http://localhost:${config.port}\n\n  RUNNING. Close this window to stop the radar.\n`);
+    console.log(`${title}\n  On the iPad, open Safari and go to:\n`);
     for (const a of ips) console.log(`      http://${a.address}:${config.port}`);
     console.log(`\n  If that address keeps changing, try this one instead:\n\n      http://${os.hostname().toLowerCase()}.local:${config.port}`);
     console.log('\n  RUNNING. Minimize this window while you fly. Close it to stop the radar.\n');
   });
+}
+
+// Asks GitHub which version is newest, and says so in the window. Nothing about this computer is sent.
+const { version } = require('./package.json'), REPO = 'https://github.com/jsbigred/flightsim-radar';
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+let told = '';
+async function checkForUpdate() {
+  try {
+    const r = await fetch('https://api.github.com/repos/jsbigred/flightsim-radar/releases/latest', { headers: { 'user-agent': 'flight-sim-radar' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    const tag = r.ok ? String((await sources.smallJson(r)).tag_name || '').replace(/^v/, '') : '';
+    if (!/^\d+\.\d+\.\d+$/.test(tag) || tag === told) return;
+    told = tag;
+    console.log(newer(tag, version) ? `  UPDATE: version ${tag} is out (you have ${version}). Get it here:\n\n      ${REPO}/releases/latest\n` : `  Up to date.\n`);
+  } catch {}                                         // no internet, or GitHub busy: try again later
 }
 
 function fatal(e) {
@@ -185,4 +213,4 @@ function fatal(e) {
 // node-simconnect lets one slip out when a SimConnect.cfg on the PC is broken; that must not stop the radar
 if (require.main === module || sea.isSea()) process.on('unhandledRejection', (e) => console.log('  Could not reach the sim:', e.message));
 if (require.main === module || sea.isSea()) try { main(); } catch (e) { fatal(e); }
-module.exports = { createServer, nearby, isHome, isOurs };
+module.exports = { createServer, nearby, isHome, isOurs, newer };

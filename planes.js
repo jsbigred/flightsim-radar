@@ -37,6 +37,21 @@ function makeDetails({ get = fetch } = {}) {
   };
 }
 
+// "c-17", "a380", "globemaster" -> up to two plane types: [{code, name, exact}]. An exact code comes first.
+const squash = (s) => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const NAMES = Object.entries(types).map(([code, t]) => [code, t.name, squash(t.name), t.name.toUpperCase()]);
+function typeSearch(text) {
+  const q = squash(text), words = String(text).toUpperCase().split(/[\s-]+/).filter(Boolean);
+  if (q.length < 3) return [];
+  if (Object.hasOwn(types, q)) return [{ code: q, name: types[q].name, exact: true }];   // "c17" shouldn't also offer the EC-175
+  const out = [];
+  for (const [code, name, flat, upper] of NAMES) {
+    if (out.length >= 2) break;
+    if ((flat.includes(q) || (words.length > 1 && words.every((w) => upper.includes(w))))) out.push({ code, name, exact: false });
+  }
+  return out;
+}
+
 // Which picture to draw for a type of plane
 const FIGHTERS = new Set('A10 A37 AMX EUFI F1 F4 F5 F14 F15 F16 F18 F18H F18S F22 F35 F117 GRIF HAWK J10 J15 J16 J20 L39 MG29 MG31 MIR2 RFAL SU27 SU30 SU35 SU57 T38 T50 TOR'.split(' '));
 function kindOf(type) {
@@ -51,4 +66,4 @@ function kindOf(type) {
   return n === '1' ? 'prop' : 'twin';
 }
 
-module.exports = { makeDetails, flightCall, kindOf };
+module.exports = { makeDetails, flightCall, kindOf, typeSearch };

@@ -1,7 +1,7 @@
 // Stand-in simulators: a fake SimConnect server and a fake X-Plane web API. Run: npm test
 const test = require('node:test'), assert = require('node:assert'), net = require('node:net'), http = require('node:http');
 const sources = require('./sources.js'), online = require('./online.js');
-const { createServer, isHome, isOurs } = require('./server.js'), { nearby, clip } = require('./map.js'), { makeDetails, flightCall, kindOf } = require('./planes.js');
+const { createServer, isHome, isOurs, newer } = require('./server.js'), { nearby, clip } = require('./map.js'), { makeDetails, flightCall, kindOf, typeSearch } = require('./planes.js');
 const { makeSearch } = require('./places.js');
 
 const quiet = () => {};
@@ -167,6 +167,17 @@ test('place search: city, city and state, whole state, airport, accents', () => 
 
 test('plane pictures', () => {
   for (const [type, kind] of [['B738', 'jet'], ['A388', 'quad'], ['B77W', 'heavy'], ['C172', 'prop'], ['BE20', 'twin'], ['R44', 'heli'], ['EC35', 'heli'], ['F16', 'fighter'], ['CL60', 'biz'], ['GLID', 'glider'], ['zzz', ''], ['__proto__', ''], [undefined, '']]) assert.equal(kindOf(type), kind, type);
+});
+
+test('update check: which version is newer', () => {
+  for (const [a, b, n] of [['1.7.3', '1.7.2', true], ['1.10.0', '1.9.9', true], ['1.7.2', '1.7.2', false], ['1.7.1', '1.7.2', false], ['2.0.0', '1.99.99', true]]) assert.equal(newer(a, b), n, a + ' ' + b);
+});
+
+test('plane type search: codes first, then names', () => {
+  assert.deepEqual(typeSearch('c-17')[0], { code: 'C17', name: 'Boeing Globemaster 3', exact: true });
+  assert.ok(typeSearch('globemaster').some((t) => t.code === 'C17'));
+  assert.ok(typeSearch('a380').length && typeSearch('boeing 737').length);
+  for (const q of ['', 'ab', '__proto__', 'zzzzzz']) assert.deepEqual(typeSearch(q).filter((t) => t.exact), [], q);
 });
 
 test('plane details: flight numbers, specs, and a route list it does not trust', async () => {

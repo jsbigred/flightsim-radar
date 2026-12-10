@@ -14,7 +14,7 @@ To stop it, close the Terminal window.
 USE IT
 - Click a plane for its details. Double-click it to follow it.
 - Scroll to zoom, from 6 to 250 miles. Drag the map to look around; RECENTER puts it back.
-- SEARCH takes a city, an airport, or a flight number like DL685.
+- SEARCH takes a city, an airport, a flight number like DL685, or a plane type like C17.
 - The small light left of the power button is lit while the radar hears the program, blinks while it waits for
   planes, and goes dim if it loses the program.
 - The button right of the power button opens the quick menu.
@@ -25,5 +25,7 @@ Only this Mac can see the radar, so it's safe on office Wi-Fi. To let an iPad us
 program folder, change "onlyThisComputer": true to false, and start it again. The Terminal window shows the address.
 
 It also works with X-Plane 12.1.1 or newer on the same Mac. Microsoft Flight Simulator needs the Windows version.
+
+The Terminal window says when a newer version is out, with the link to get it.
 
 Real planes come from the volunteers of adsb.fi (https://adsb.fi), or adsb.lol when that can't answer.

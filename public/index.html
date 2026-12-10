@@ -1067,7 +1067,7 @@ $('find').onclick = () => showSearch(true);
 function showSearch(on) { $('search').classList.toggle('on', on); query = ''; showHits([]); }
 function showHits(list) {
   hits = list;
-  $('query').textContent = query || 'City, airport or flight';
+  $('query').textContent = query || 'City, airport, flight or plane type';
   $('query').classList.toggle('empty', !query);
   hitButtons.forEach((b, i) => {
     const none = i === 0 && !list.length && query.trim().length > 2;
@@ -1078,15 +1078,28 @@ function showHits(list) {
 }
 async function type(c) {
   query = c === null ? query.slice(0, -1) : (query + c).replace(/^ +| (?= )/g, '').slice(0, 24);
-  $('query').textContent = query || 'City, airport or flight';
+  $('query').textContent = query || 'City, airport, flight or plane type';
   $('query').classList.toggle('empty', !query);
   const mine = ++asked;
   let list = [];
   try { list = await (await fetch('/search?q=' + encodeURIComponent(query))).json(); } catch {}
-  if (mine === asked) showHits([...(looksLikeFlight(query) ? [{ label: 'Flight ' + query.trim(), flight: query.trim() }] : []), ...list]);
+  if (mine === asked) showHits([...list.filter((h) => h.type), ...(looksLikeFlight(query) ? [{ label: 'Flight ' + query.trim(), flight: query.trim() }] : []), ...list.filter((h) => !h.type)]);   // a flight number never matches a type
 }
 const looksLikeFlight = (q) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9 ]{3,8}$/.test(q.trim());
-const choose = (hit) => (hit.flight ? goToFlight(hit.flight) : goTo(hit));
+const choose = (hit) => (hit.flight ? goToFlight(hit.flight) : hit.type ? listType(hit.type) : goTo(hit));
+async function listType(code) {                    // the three nearest of a type in the air; tap one to follow it
+  const mine = ++asked, at = (eye && { lat: eye.lat, lon: eye.lon }) || here() || { lat: 0, lon: 0 };
+  hitButtons[0].textContent = 'Looking\u2026';
+  let d = null;
+  try { const r = await fetch(`/types?code=${code}&lat=${at.lat}&lon=${at.lon}${saved.vatsim ? '&vatsim' : ''}`); if (r.ok) d = await r.json(); } catch {}
+  if (mine !== asked) return;
+  if (!d) return void (hitButtons[0].textContent = 'Could not reach the plane list');
+  query = '';                                       // the next key starts a new search
+  showHits(d.planes.map((p) => ({ label: `${p.call}  ${p.nm.toLocaleString('en-US')} NM AWAY  ${p.alt.toLocaleString('en-US')} FT`, flight: p.call })));
+  $('query').textContent = `${code}: ${d.count} IN THE AIR`;
+  $('query').classList.remove('empty');
+  if (!d.planes.length) Object.assign(hitButtons[0], { textContent: `No ${code} in the air right now` }).style.visibility = 'visible';
+}
 async function goToFlight(flight) {
   const mine = ++asked;
   hitButtons[0].textContent = 'Looking\u2026';

@@ -42,7 +42,8 @@ USING IT
   place you searched for, so to watch somewhere far away, SEARCH for it.
 - SEARCH goes to a city, state or airport code and shows the real planes there. It remembers the place. Type a flight
   number (DL685) or a tail number (N123AB) to find that plane and follow it, if it's in the air right now. In the
-  middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return.
+  middle of a flight, tap SEARCH again and then BACK TO FLIGHT to return. Type a plane type (C17, A380, BLACK HAWK)
+  to see how many are in the air and the three nearest; tap one to follow it.
 - Tap a plane for its details, then FOCUS to follow it, or double-tap it. Focus keeps it in the middle and shows how it's flying on the
   left, what kind of plane it is on the right, and for airline flights where it's going. UNFOCUS lets go.
 - Routes come from a public list that isn't always right. If one doesn't fit what the plane is doing, it isn't shown.
@@ -55,3 +56,5 @@ OPTIONAL
   folder and choose Create shortcuts here.
 - Address keeps changing: use the .local address the program shows, or reserve the PC's address in the router.
 - Different port: edit config.json next to the program, then restart it.
+- Updates: the program's window says when a newer version is out, with the link to get it. To update, close the
+  program, put the new Flight Sim Radar.exe and SETUP.txt over the old ones (keep config.json), and start it again.

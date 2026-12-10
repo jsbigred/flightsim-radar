@@ -42,7 +42,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **VATSIM**: or watch the people flying online, and see which controllers are on at the nearest big airport
 - **Rain** from the US weather radars, and the **wind, visibility and pressure** at the nearest big airport
 - **Focus mode**: tap a plane and follow it. Shows its altitude, climb, speed, track, squawk and autopilot altitude, its type's engines, size, weight, landing speed and wake class, and its airline and route
-- **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere
+- **Search** for a city, state or airport code, from a city list kept on the PC, or for a flight or tail number anywhere, or a plane type (C17, A380, Black Hawk) to list the nearest ones in the air
 - **Quick menu** that fans up the right edge of the scope, so you can change anything and watch it happen
 - **Menu on the scope** to turn each of these on or off: rings, sweep, land and sea, rivers, highways, city names, state lines, airports, runways and approach paths, US airspace (classes B, C and D), rain, airport weather, planes on the ground, military markers, labels, trails, course lines, close-call warnings, a height filter
 - **Radar or color map**: the glowing scope with its sweep, or a flat map with blue water, green land and orange highways
@@ -81,6 +81,7 @@ Looked up over the internet while it runs:
 | Rain, in the lower 48 states | US weather radars, drawn by the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu) | Public domain |
 | Weather at the nearest big airport | [Aviation Weather Center](https://aviationweather.gov), US government | Public domain |
 | Where an airline flight is going, when you focus on it | [VRS standing data](https://github.com/vradarserver/standing-data), through adsb.lol | CC0 |
+| Whether a newer version is out, shown in the program's window | GitHub's release list for this project. Asked at start and every 6 hours | |
 
 With a simulator running, the planes come from the simulator instead.
 

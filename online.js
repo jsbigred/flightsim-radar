@@ -44,6 +44,7 @@ function vatsim({ place, wanted, get = fetch, log = console.log, tick = 1000, re
       if (p) follow = { id: p.id, until: Date.now() + WATCH };
       return p ? p.id : null;
     },
+    ofType: async (code) => (all ? all.planes.filter((p) => p.type === code) : []),
     route(call) { const p = named(call); return p && p.from && p.to && p.from !== p.to ? [p.from, p.to] : null; },
     atc(id) {   // who is controlling at an airport: [['TWR', '119.1'], ...]. KATL's are ATL_TWR and so on
       const order = ['TWR', 'APP', 'GND', 'DEL', 'DEP'], names = [id, id.replace(/^K/, '')];
@@ -101,4 +102,4 @@ function makeWeather({ get = fetch } = {}) {
   return async (id) => (code(id) ? one(id, id) : null);
 }
 
-module.exports = { vatsim, parseVatsim, makeRain, makeWeather };
+module.exports = { vatsim, parseVatsim, makeRain, makeWeather, apart };

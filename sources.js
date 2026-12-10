@@ -131,7 +131,7 @@ const smallJson = async (r) => JSON.parse(await small(r));
 // Real aircraft from volunteers with antennas. adsb.fi allows a request a second; adsb.lol, 500 a day, so it only stands in when adsb.fi can't answer.
 const FEEDS = [
   { every: 5000, near: (p) => `https://opendata.adsb.fi/api/v3/lat/${p.lat}/lon/${p.lon}/dist/${p.dist || 90}`, flight: (call) => 'https://opendata.adsb.fi/api/v2/callsign/' + call },
-  { every: 20000, near: (p) => `https://api.adsb.lol/v2/point/${p.lat}/${p.lon}/${p.dist || 90}`, flight: (call) => 'https://api.adsb.lol/v2/callsign/' + call },
+  { every: 20000, near: (p) => `https://api.adsb.lol/v2/point/${p.lat}/${p.lon}/${p.dist || 90}`, flight: (call) => 'https://api.adsb.lol/v2/callsign/' + call, type: (t) => 'https://api.adsb.lol/v2/type/' + t },   // only adsb.lol finds a type
 ];
 function makeAsk(get = fetch, gap = 1100) {
   const state = FEEDS.map(() => ({ rest: 0, fails: 0 }));   // rest: leave it alone until then
@@ -140,7 +140,7 @@ function makeAsk(get = fetch, gap = 1100) {
     let why = new Error('the feeds are resting'), empty = null;
     for (const [i, feed] of FEEDS.entries()) {
       const s = state[i];
-      if (Date.now() < s.rest) continue;
+      if (!feed[kind] || Date.now() < s.rest) continue;
       const now = Date.now(), mine = Math.max(now, turn);   // one at a time, never faster than they allow
       turn = mine + gap;
       if (mine > now) await new Promise((r) => setTimeout(r, mine - now));
@@ -154,7 +154,7 @@ function makeAsk(get = fetch, gap = 1100) {
         if (!Array.isArray(json?.ac)) throw new Error('the feed sent something else');
         const planes = parseLive(json);
         s.fails = 0;
-        if (kind === 'near' || planes.length) return { planes, every: feed.every };
+        if (kind !== 'flight' || planes.length) return { planes, every: feed.every };
         empty = { planes, every: feed.every };       // perhaps the other one can hear it
       } catch (e) { why = e; s.fails++; s.rest = Date.now() + pause * 1000; }
     }
@@ -195,6 +195,11 @@ function live({ place, wanted, log = console.log, ask = makeAsk(), reach = () =>
     if (!p && !follow) return;
     follow = p ? { id, lat: p.lat, lon: p.lon, until: Date.now() + WATCH } : null;
     soon();
+  },
+  async ofType(code) {   // every plane of a type, anywhere in the world
+    if (Date.now() < foundAt + 1500) throw new Error('too soon');
+    foundAt = Date.now();
+    return (await ask('type', code)).planes;
   },
   async find(call) {   // a flight anywhere in the world -> its id, or null if it isn't in the air
     if (Date.now() < foundAt + 1500) throw new Error('too soon');
