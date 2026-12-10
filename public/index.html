@@ -19,7 +19,8 @@
     background: radial-gradient(ellipse 58% 34% at 34% 14%, rgba(255,255,255,.04), transparent 72%), radial-gradient(circle, transparent 60%, rgba(0,0,0,.5) 100%), repeating-linear-gradient(rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
   #lamp { position: absolute; width: 68px; height: 68px; border-radius: 50%; background: radial-gradient(#fff2c4, #ffb400 60%); opacity: .12; }
   #lamp.on { opacity: 1; }
-  body.desk #lamp { display: none; }
+  body.desk #lamp { width: 12px; height: 12px; opacity: .25; }   /* no case on a computer: a small light by the power button */
+  body.desk #lamp.on, body.desk #lamp.wait { opacity: 1; box-shadow: 0 0 8px 2px #ffb40099; }
   #lamp.wait { opacity: 1; animation: blink 1.6s steps(2, jump-none) infinite; }
   @keyframes blink { to { opacity: .12; } }
   button { position: absolute; font: 600 17px var(--mono); color: var(--green); background: var(--glass); border: 1.5px solid var(--edge); border-radius: 26px; height: 52px; padding: 0; transform: translate(-50%, -50%); touch-action: manipulation; }
@@ -172,7 +173,8 @@ function layout() {
   chartAt = null;
   const put = (el, x, y) => { el.style.left = cx + x + 'px'; el.style.top = cy + y + 'px'; };
   document.body.classList.toggle('desk', desk);
-  put($('lamp'), -366 - 34, 428 - 34);              // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
+  if (desk) put($('lamp'), -64 - 6, R * .915 - 6);   // left of the power button
+  else put($('lamp'), -366 - 34, 428 - 34);         // under the case's clear POWER lamp, which is 70.5 mm left of the middle and 82.3 mm down
   put($('less'), -88, R * .63); put($('range'), 0, R * .63); put($('more'), 88, R * .63);
   put($('power'), -29, R * .915); put($('tune'), 29, R * .915);
   put($('mode'), -102, R * .78); put($('find'), 0, R * .78); put($('menuOpen'), 102, R * .78);

@@ -1,4 +1,4 @@
-# flightsim-radar
+# Flight Sim Radar
 
 An old-school radar scope for an iPad (7th, 8th or 9th gen) in a 3D-printed console. A small program on the flight sim PC reads the sim and serves the page over the home network. Nothing is hosted. It also runs by itself in a browser on a Mac or PC.
 
@@ -35,12 +35,6 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **3D print files and assembly:** [console](console/README.md)
 - **Is it safe?** [What it opens, sends and protects](SECURITY.md)
 
-## Questions for the pilot
-
-1. Which simulator: Microsoft Flight Simulator 2020, 2024 or X-Plane? On a PC? (It can't work with an Xbox.)
-2. Does anything on the panel or the scope look wrong?
-3. What's missing? Navaids, weather?
-
 ## What it does
 
 - **Microsoft Flight Simulator 2020/2024** through SimConnect, **X-Plane 12.1.1+** through its local web API. It finds whichever is running by itself; nothing to install or set up in the sim
@@ -76,7 +70,7 @@ Needs Node 24.
 
 ## Where the data comes from
 
-Two things are looked up over the internet while it runs:
+Looked up over the internet while it runs:
 
 | What | From | License |
 |---|---|---|

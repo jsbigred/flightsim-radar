@@ -4,7 +4,7 @@ from the ASR-7 airport radar: its control panel, legends, bezel and compass rose
 Two big parts for a Bambu H2D: a base (shelf, floor, back, iPad cradle) and a hood (face, sides, top) that lifts straight
 off. The iPad leans in the base's cradle UPSIDE DOWN so Lightning and the Home button are at the top. The big knob
 covers the Home button: quarter turn and pull. The power lamp is clear and sits over the iPad's screen, which lights it.
-No magnets (they could trip the iPad's smart-cover sleep sensor).
+Four pairs of 7 x 2 mm magnets hold the hood down, at the back corners, far from the iPad's smart-cover sleep sensor.
 
 Needs:  python -m pip install manifold3d matplotlib
 Run:    python make_console.py   -> checks every clearance, then writes radar-console.3mf (three H2D plates)
@@ -51,6 +51,8 @@ HANDLE_X, HANDLE_V, HANDLE_POST = 109.5, (62, 208), 24   # handle centres and po
 HOME_R, HOME_CB, HOME_T = 11.25, 14.2, 5            # finger hole radius; recess radius; face thickness there
 INK = 0.6                                           # depth of coloured legends
 RECESS = 1.2                                        # how deep knobs sit below the face
+MAG_R, MAG_D, MAG_Y = 3.625, 2.1, (60, 112)          # 7 x 2 mm disc magnets: pocket radius and depth; spots along each side
+BOSS = 11                                          # how far the hood's magnet blocks reach in from its walls
 T, S, C = math.tan(LEAN), math.sin(LEAN), math.cos(LEAN)
 # Controls: name -> (kind, x, v) with x to the viewer's right. Same set, order and legends as the real panel.
 KNOBS = {
@@ -190,6 +192,20 @@ def socket(d):
     return cyl(0, 0, r, -0.01, RECESS) + cyl(0, 0, r, RECESS - 0.001, FACE + 0.01, r - (FACE + 0.01 - RECESS))
 
 
+def magnet_spots():
+    """World x, y of each magnet pair: in the floor, under a block inside the hood's side wall."""
+    return [(s * (HALF - WALL - 4), y) for s in (-1, 1) for y in MAG_Y]   # clear of the floor's long slots
+
+
+def boss(x, y):
+    """World: the hood's block over one floor magnet, its front sloped at 45 degrees to print without supports."""
+    s = 1 if x > 0 else -1
+    xs = sorted((s * (HALF - WALL + 1), s * (HALF - WALL - BOSS)))
+    blk = box(*xs, y - 6.5, y + 6.5, FL, FL + 8)
+    wall = box(*sorted((s * (HALF - WALL + 1), s * (HALF - WALL))), y - 6.5, y + 6.5, FL, FL + 8).translate((0, -BOSS * C, BOSS * S))
+    return Manifold.batch_hull([blk, wall]) - cyl(x, y, MAG_R, FL - 1, FL + MAG_D)
+
+
 def outline(inset):
     """The face seen from the front, top corners rounded, running off the bottom."""
     r, x, v = max(1, 10 - inset), HALF - inset, VT - inset
@@ -220,6 +236,7 @@ def hood():
     cut += [to_world(side(stadium(42, 2.5, 34).translate((95, z)), sx - 8, sx + 8)) for z in range(40, 221, 20) for sx in (-HALF, HALF)]
     cut.append(to_world(side(stadium(45, 8).translate((95, 258)), -HALF - 1, HALF + 1)))                                                                       # finger slots
     m -= union(cut)
+    m += to_world(union(boss(x, y) for x, y in magnet_spots()))   # magnet blocks; to_world is its own inverse
     art = ink(legends()) ^ m
     return {TAN: m - art, BLACK: art}
 
@@ -411,6 +428,9 @@ def base():
                 (IPAD_V0, BACK_N + 3), (2, BACK_N + 3)], -40, 40).trim_by_plane((0, 0, 1), 1)   # ledge; its ends stay clear of the power button
     c = cheek()
     b += c + c.mirror((1, 0, 0))
+    for mx, my in magnet_spots():                                         # room in the side rails for the hood's magnet blocks, and the floor magnets
+        b -= box(*sorted((math.copysign(HALF - WALL - BOSS - 1, mx), math.copysign(HALF + 1, mx))), my - BOSS * C - 8, my + 8, FL, FL + 14)
+        b -= cyl(mx, my, MAG_R, FL - MAG_D, FL + 1)
     # clip on the back wall: keeps the charge cable within reach when it's unplugged
     z0, y = 232, D - WALL - 7
     clip = Manifold.extrude(CrossSection.circle(4.4, 64) + CrossSection.square((8.8, 8)).translate((-4.4, 0)), 10)
@@ -477,6 +497,14 @@ def check(w):
         assert hit(off.translate((0, 0, h)), fixed) < 0.01, f"hood snags {h} mm up: {hit(off.translate((0, 0, h)), fixed):.2f} mm3"
     for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -3)):
         assert hit(off.translate((dx, dy, 0)), w["base"]) > 1, f"hood isn't held against a shove of {dx},{dy}"
+    for mx, my in magnet_spots():                                         # magnets: room for both, face to face, far from the iPad
+        top, bottom = cyl(mx, my, 3.5, FL + 0.05, FL + 2), cyl(mx, my, 3.5, FL - 2, FL - 0.05)
+        assert hit(top, w['hood']) < 0.01 and hit(bottom, w['base']) < 0.01, 'no room for a magnet'
+        assert hit(cyl(mx, my, 5.5, FL, FL + 4), w['hood']) > 50 and hit(cyl(mx, my, 5.5, FL - 4, FL), w['base']) > 50, 'magnet pocket has no walls'
+        assert hit(cyl(mx, my, 3.7, FL + MAG_D, FL + MAG_D + 1.5), w['hood']) > 30, 'hood magnet pocket has no back'
+        assert ipad.min_gap(top, 60) > 45, 'a magnet is near the iPad'
+        for dx in (-1, 1):                                                    # at least 1.8 mm of floor on each side
+            assert hit(cyl(mx + dx * (MAG_R + 1.3), my, 0.5, FL - MAG_D, FL - 0.1), w['base']) > 1.4, 'floor too thin beside a magnet'
     out = to_world(box(-half, half, IPAD_V0 + 0.01, IPAD_V0 + IPAD_H + 300, GLASS, BACK_N - 0.01))
     assert hit(out, w["base"]) < 0.01, "iPad can't be lifted out"
     assert hit(ipad.translate((0, 0.3, 0)), w["base"]) > 1 and hit(ipad.translate((1.2, 0, 0)), w["base"]) > 1, "cradle doesn't hold the iPad"
