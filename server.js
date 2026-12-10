@@ -127,6 +127,8 @@ function createServer({ map, snapshot, search = () => [], goTo = () => {}, follo
 }
 
 function main() {
+  process.title = 'Flight Sim Radar';                 // the window's title, instead of the program's path
+  if (process.platform !== 'win32' && process.stdout.isTTY) process.stdout.write(']0;Flight Sim Radar');   // the Mac's Terminal
   const config = loadConfig(), clients = new Set();
   const sims = process.platform === 'win32' ? [sources.msfs(), sources.xplane()] : [sources.xplane()];   // Microsoft's sim is Windows only
   const simRunning = () => sims.some((s) => s.get());
