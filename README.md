@@ -99,3 +99,7 @@ Everything else is built in, so the map works with no internet:
 The plane icons are drawn for this program. SimConnect, the link to Microsoft's simulator, is [node-simconnect](https://github.com/EvenAR/node-simconnect) (LGPL 3.0).
 
 Not for real navigation: volunteers' antennas miss planes, and the map is simplified.
+
+## License
+
+[MIT](LICENSE), for the code and the console's 3D files. The map and plane data keep their own terms, listed above: real planes from adsb.fi are for personal, non-commercial use.
