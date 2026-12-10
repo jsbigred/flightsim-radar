@@ -31,7 +31,8 @@ USING IT
             nearest big airport
     PLANES  real life or VATSIM (people flying online), planes on the ground, little planes or radar bars,
             color by height (orange low, green middle, blue and purple high), labels, trails,
-            course lines, close calls (marks planes too near each other), military planes, and a height filter
+            course lines, close calls (marks planes too near each other), military planes (marked, or only them), and a
+            height filter
     SETUP   line up the circle, flip the picture
 - Real planes come from the volunteers of adsb.fi (https://adsb.fi), or adsb.lol when that can't answer.
 - A real plane sending a distress code turns red: EM emergency, RF radio failure, HJ hijack.

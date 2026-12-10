@@ -1,6 +1,6 @@
 {
   "name": "flightsim-radar",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "private": true,
   "license": "MIT",
   "description": "Old-school radar scope on an iPad, fed by a flight simulator on the PC",

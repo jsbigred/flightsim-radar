@@ -51,6 +51,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **6 to 250 miles** across the scope: zoomed out past 60, real planes come from 250 miles round instead of 90
 - **Seven colors**: green, yellow, amber, red, blue, purple, white
 - **Power button** that blanks the scope, and an amber lamp that shows through the console
+- **Military planes** marked with a diamond, or shown on their own (real planes only)
 - **Distress codes** turn a real plane red: emergency, radio failure, hijack
 - Setup guide for the person using it: [SETUP.txt](SETUP.txt)
 
