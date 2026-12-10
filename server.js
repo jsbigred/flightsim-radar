@@ -1,5 +1,5 @@
 // Flight sim radar: reads the sim on this PC and serves the radar page to iPads on the home network.
-const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea');
+const crypto = require('node:crypto'), fs = require('node:fs'), http = require('node:http'), net = require('node:net'), os = require('node:os'), path = require('node:path'), sea = require('node:sea'), { styleText: paint } = require('node:util');   // paint: colors only in a real window
 const sources = require('./sources.js'), online = require('./online.js'), { makeSearch } = require('./places.js'), { makeDetails, flightCall, kindOf, typeSearch } = require('./planes.js'), { prepare, nearby } = require('./map.js');
 
 const asset = (name) => (sea.isSea() ? Buffer.from(sea.getRawAsset(name)) : fs.readFileSync(path.join(__dirname, 'public', name)));
@@ -140,7 +140,7 @@ function main() {
     if (!place) return;
     live.goTo(place); vatsim.goTo(place);
     config.realPlanesNear = place;
-    try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n'); } catch (e) { console.log('Could not remember that place:', e.message); }
+    try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n'); } catch (e) { console.log(paint('yellow', '  Could not remember that place: ' + e.message)); }
   };
   const follow = async ({ id, flight, vatsim: v }) => {
     const net = v ? vatsim : live;
@@ -180,14 +180,15 @@ function main() {
   server.listen(config.port, alone ? '127.0.0.1' : '0.0.0.0', () => {   // not IPv6, whose addresses are often reachable from the internet
     const ips = Object.entries(os.networkInterfaces()).filter(([n]) => !/vEthernet|VMware|VirtualBox|Tailscale|WSL/i.test(n)).flatMap(([, a]) => a)
       .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
-    const title = `\n  FLIGHT SIM RADAR ${version}\n  Help and updates: ${REPO}\n`;
+    const title = `\n  ${paint(['bold', 'greenBright'], 'FLIGHT SIM RADAR')} ${paint('green', version)}\n  ${paint('gray', 'Help and updates:')} ${paint('cyan', REPO)}\n`, url = (u) => '      ' + paint(['bold', 'cyanBright'], u);
+    const running = (s) => `\n  ${paint(['bold', 'greenBright'], 'RUNNING.')} ${s}\n`;
     setTimeout(checkForUpdate, 3000);                 // after the address is up, so it's the last thing in the window
     setInterval(checkForUpdate, 6 * 3600000).unref();
-    if (alone) return console.log(`${title}\n  Open in your browser:\n\n      http://localhost:${config.port}\n\n  RUNNING. Close this window to stop the radar.\n`);
+    if (alone) return console.log(`${title}\n  Open in your browser:\n\n${url(`http://localhost:${config.port}`)}\n${running('Close this window to stop the radar.')}`);
     console.log(`${title}\n  On the iPad, open Safari and go to:\n`);
-    for (const a of ips) console.log(`      http://${a.address}:${config.port}`);
-    console.log(`\n  If that address keeps changing, try this one instead:\n\n      http://${os.hostname().toLowerCase()}.local:${config.port}`);
-    console.log('\n  RUNNING. Minimize this window while you fly. Close it to stop the radar.\n');
+    for (const a of ips) console.log(url(`http://${a.address}:${config.port}`));
+    console.log(`\n  If that address keeps changing, try this one instead:\n\n${url(`http://${os.hostname().toLowerCase()}.local:${config.port}`)}`);
+    console.log(running('Minimize this window while you fly. Close it to stop the radar.'));
   });
 }
 
@@ -201,16 +202,16 @@ async function checkForUpdate() {
     const tag = r.ok ? String((await sources.smallJson(r)).tag_name || '').replace(/^v/, '') : '';
     if (!/^\d+\.\d+\.\d+$/.test(tag) || tag === told) return;
     told = tag;
-    console.log(newer(tag, version) ? `  UPDATE: version ${tag} is out (you have ${version}). Get it here:\n\n      ${REPO}/releases/latest\n` : `  Up to date.\n`);
+    console.log(newer(tag, version) ? `  ${paint(['bold', 'black', 'bgYellowBright'], ' UPDATE ')} ${paint(['bold', 'yellowBright'], `Version ${tag} is out (you have ${version}). Get it here:`)}\n\n      ${paint(['bold', 'cyanBright'], REPO + '/releases/latest')}\n` : paint('gray', '  Up to date.\n'));
   } catch {}                                         // no internet, or GitHub busy: try again later
 }
 
 function fatal(e) {
-  console.error(`\n  ${e.message}\n\n  This window closes in 60 seconds.`);
+  console.error(`\n  ${paint(['bold', 'redBright'], e.message, { stream: process.stderr })}\n\n  This window closes in 60 seconds.`);
   setTimeout(() => process.exit(1), 60000);   // a double-clicked window would vanish before anyone could read it
 }
 
 // node-simconnect lets one slip out when a SimConnect.cfg on the PC is broken; that must not stop the radar
-if (require.main === module || sea.isSea()) process.on('unhandledRejection', (e) => console.log('  Could not reach the sim:', e.message));
+if (require.main === module || sea.isSea()) process.on('unhandledRejection', (e) => console.log(paint('yellow', '  Could not reach the sim: ' + e.message)));
 if (require.main === module || sea.isSea()) try { main(); } catch (e) { fatal(e); }
 module.exports = { createServer, nearby, isHome, isOurs, newer };
