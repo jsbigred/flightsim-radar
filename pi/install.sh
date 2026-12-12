@@ -68,7 +68,7 @@ for _ in $(seq 60); do
   if (exec 3<>/dev/tcp/127.0.0.1/"$port") 2>/dev/null; then
     echo; echo "  The radar is running. On the iPad, open Safari and go to:"; echo
     echo "      http://$(hostname | tr '[:upper:]' '[:lower:]').local:$port"
-    for ip in $(hostname -I); do case $ip in *:*) ;; *) echo "      http://$ip:$port" ;; esac; done
+    for ip in $(hostname -I); do case $ip in *:*|172.17.*) ;; *) echo "      http://$ip:$port" ;; esac; done
     echo; echo "  It starts by itself whenever the Pi does."; echo
     exit
   fi

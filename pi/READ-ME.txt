@@ -4,7 +4,7 @@ The Pi runs the radar by itself, with no computer. An iPad, phone or any browser
 It shows real planes, and VATSIM. Following a simulator needs the program on the sim's own PC or Mac.
 
 YOU NEED
-- A Raspberry Pi 3, 4, 5 or Zero 2 W, with its usual power supply
+- A Raspberry Pi 3, 4 or 5, with its usual power supply. A Zero 2 W has just enough memory, with the Lite system
 - Raspberry Pi OS (64-bit). In Raspberry Pi Imager, set the hostname to "radar", your Wi-Fi, and turn SSH on.
   The Lite version is fine: the Pi needs no screen.
 

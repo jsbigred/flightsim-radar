@@ -32,6 +32,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 
 - **Program for the sim PC:** [Flight Sim Radar.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow [SETUP.txt](SETUP.txt)
 - **Mac with an Apple chip (M1 or newer):** [Flight Sim Radar for Mac.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow its [READ ME](mac/READ-ME.txt). Shows real planes, or X-Plane
+- **Raspberry Pi 3, 4, 5 or Zero 2 W, no computer needed:** three lines to paste, in its [READ ME](pi/READ-ME.txt). The iPad is the screen and the Pi sits inside the console. Shows real planes and VATSIM, not a simulator
 - **3D print files and assembly:** [console](console/README.md)
 - **Is it safe?** [What it opens, sends and protects](SECURITY.md)
 
@@ -66,6 +67,7 @@ Needs Node 24.
 | `npm test` | test against stand-in simulators |
 | `npm run build` | make `dist/Flight Sim Radar.zip` for Windows |
 | `npm run build:mac` | make `dist/Flight Sim Radar for Mac.zip`, on any computer. The [Mac version](.github/workflows/mac.yml) workflow also tries it on a real Mac |
+| `npm run build:pi` | make `dist/flight-sim-radar-pi.tar.gz`, on any computer. The [Raspberry Pi version](.github/workflows/pi.yml) workflow also installs it on ARM Linux |
 
 `sources.js` gets the planes, `planes.js` knows about them, `places.js` does the search, `map.js` cuts out the piece of map to show, `server.js` serves them, `public/index.html` is the whole radar page. The visible circle is 76 mm in radius, which is 395 points on a 10.2" iPad, to match the console.
 

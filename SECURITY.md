@@ -6,7 +6,7 @@ For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.
 
 | | |
 |---|---|
-| Listens on | Windows: TCP 8080, IPv4 only, plain HTTP, no login. Mac: TCP 8765 on 127.0.0.1 only, so nobody else on the network can reach it unless you change `onlyThisComputer` in `config.json` |
+| Listens on | Windows and Raspberry Pi: TCP 8080, IPv4 only, plain HTTP, no login. Mac: TCP 8765 on 127.0.0.1 only, so nobody else on the network can reach it unless you change `onlyThisComputer` in `config.json` |
 | Talks to | `opendata.adsb.fi`, or `api.adsb.lol` when that can't answer, over HTTPS for real planes (it sends the map position you picked, the flight you searched for or are following, or the plane type you searched for), `mesonet.agron.iastate.edu` for rain (it sends which map squares are in view), `aviationweather.gov` for airport weather (it sends the airport's code), `data.vatsim.net` only while VATSIM is turned on (it sends nothing about you), all over HTTPS, `vrs-standing-data.adsb.lol` over HTTPS for an airline flight's route when you focus on a real plane (it sends the flight number), `api.github.com` over HTTPS to see whether a newer version is out (it sends nothing about you, and never downloads or installs anything), and the sim on the same PC. Nothing else: no accounts, no tracking |
 | Writes | `config.json` next to the exe, and nothing else |
 | Needs | No admin rights, no installer, no service. Nothing starts with Windows unless you set that up |
@@ -21,6 +21,7 @@ For whoever has to decide whether to run this. Checked 2026-12-08 for version 1.
 - **Limits** on request size, header size, time, connections (64), screens (8), and the size of the plane feed's answers.
 - **Locked-down exe.** Node's permission model is on, so it can't start other programs or load native add-ons. `NODE_OPTIONS` is ignored. ASLR and DEP are on.
 - **The Mac version** is the official Node program, signed and notarized, running one readable script. The same permission model limits it to reading and writing its own folder.
+- **The Raspberry Pi version** is the official Node program too. Its [installer](pi/install.sh) needs `sudo`, but the radar then runs as its own user with no login and no privileges, and the only file it can change is its own `config.json`.
 - **Supply chain.** One runtime dependency, [node-simconnect](https://github.com/EvenAR/node-simconnect), which brings in three small packages. Versions are locked. `npm audit` found 0 known vulnerabilities. The Node runtime inside is the official one, checked against its published SHA-256.
 
 ## How it was checked
