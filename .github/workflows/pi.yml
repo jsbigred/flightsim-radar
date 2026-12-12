@@ -1,0 +1,63 @@
+# Builds the Raspberry Pi version and installs it on real 64-bit ARM Linux. Start it by hand from the Actions tab.
+name: Raspberry Pi version
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  pi:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run map && npm test && npm run build:pi
+      - name: Install it
+        run: |
+          mkdir "$HOME/demo" && cd "$HOME/demo" && tar xzf "$GITHUB_WORKSPACE/dist/flight-sim-radar-pi.tar.gz"
+          ls -lR flight-sim-radar-pi
+          shellcheck flight-sim-radar-pi/install.sh
+          cd flight-sim-radar-pi && sudo ./install.sh
+          curl -sf http://localhost:8080 | grep '<title>Radar</title>'
+          curl -sf 'http://localhost:8080/map?lat=33.64&lon=-84.43' | head -c 100; echo
+          (curl -sN --max-time 20 http://localhost:8080/events || true) | grep -o '"source":"[^"]*"' | uniq -c
+          (curl -sN --max-time 8 http://localhost:8080/events || true) | tail -2 | grep -o '"call"' | wc -l
+      - name: It remembers the place, restarts, updates and comes back after a crash
+        run: |
+          curl -sf -H 'content-type: application/json' -d '{"lat":40.7,"lon":-74,"label":"New York"}' http://localhost:8080/goto
+          sleep 1; sudo grep -q 'New York' /opt/flight-sim-radar/config.json && echo "remembers the place"
+          cd "$HOME/demo/flight-sim-radar-pi" && sudo ./install.sh
+          sudo grep -q 'New York' /opt/flight-sim-radar/config.json && echo "an update keeps it"
+          sudo systemctl kill -s KILL flight-sim-radar; sleep 9; curl -sf -o /dev/null http://localhost:8080 && echo "comes back after a crash"
+          systemctl is-enabled flight-sim-radar
+          systemctl show flight-sim-radar -p MemoryCurrent -p MemoryPeak -p User
+          systemd-analyze security flight-sim-radar --no-pager | tail -1
+          sudo journalctl -u flight-sim-radar -n 25 --no-pager
+      - name: The Pi's processors and systems
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy qemu-user-static >/dev/null
+          cd "$HOME/demo/flight-sim-radar-pi/program"
+          for cpu in cortex-a53 cortex-a72; do   # Pi 3 and Zero 2 W, Pi 4: older than this machine's
+            sed -i 's/"port": [0-9]*/"port": 8099/' config.json
+            qemu-aarch64-static -cpu $cpu ./node radar.js > /tmp/$cpu.log 2>&1 & p=$!
+            for i in $(seq 120); do curl -s -o /dev/null http://localhost:8099 && break; sleep 1; done
+            curl -sf http://localhost:8099 | grep -q '<title>Radar</title>' && echo "$cpu runs it, up in ${i}s" || { cat /tmp/$cpu.log; exit 1; }
+            kill $p; sleep 2
+          done
+          for os in bookworm trixie; do docker run --rm -v "$PWD:/r:ro" debian:$os-slim /r/node -e "console.log('Debian $os runs Node', process.version)"; done
+      - name: Too little memory is fine
+        run: |
+          sudo mkdir -p /etc/systemd/system/flight-sim-radar.service.d
+          printf '[Service]\nMemoryMax=320M\nMemorySwapMax=0\n' | sudo tee /etc/systemd/system/flight-sim-radar.service.d/small.conf
+          sudo systemctl daemon-reload && sudo systemctl restart flight-sim-radar; sleep 12
+          for p in 'lat=33.64&lon=-84.43' 'lat=40.7&lon=-74&deg=5' 'lat=51.5&lon=0&deg=5'; do curl -sf "http://localhost:8080/map?$p" | wc -c; done
+          systemctl show flight-sim-radar -p MemoryPeak -p NRestarts -p ActiveState
+      - name: Take it off
+        run: |
+          cd "$HOME/demo/flight-sim-radar-pi" && sudo ./install.sh remove
+          test ! -e /opt/flight-sim-radar && ! id flight-sim-radar 2>/dev/null && ! systemctl is-active flight-sim-radar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi
+          path: dist/flight-sim-radar-pi.tar.gz

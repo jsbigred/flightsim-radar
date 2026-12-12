@@ -3,14 +3,14 @@ const crypto = require('node:crypto'), fs = require('node:fs'), path = require('
 const esbuild = require('esbuild');
 
 process.chdir(__dirname);
-// Keep the version the same as in build-exe.js. sha256 is for darwin-arm64.tar.gz, from SHASUMS256.txt at nodejs.org/dist.
-const NODE = { version: 'v24.23.0', sha256: 'fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6' };
+// Keep the version the same as in build-exe.js. The sums are for the .tar.gz files, from SHASUMS256.txt at nodejs.org/dist.
+const NODE = { version: 'v24.23.0', 'darwin-arm64': 'fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6', 'linux-arm64': 'bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd' };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
-async function getNode() {
-  const name = `node-${NODE.version}-darwin-arm64`, to = `cache/${name}.tar.gz`;
-  if (!fs.existsSync(to) || sha(fs.readFileSync(to)) !== NODE.sha256) {
+async function getNode(system) {
+  const name = `node-${NODE.version}-${system}`, to = `cache/${name}.tar.gz`;
+  if (!fs.existsSync(to) || sha(fs.readFileSync(to)) !== NODE[system]) {
     const body = Buffer.from(await (await fetch(`https://nodejs.org/dist/${NODE.version}/${name}.tar.gz`)).arrayBuffer());
-    if (sha(body) !== NODE.sha256) throw new Error('the Node download does not match its checksum');
+    if (sha(body) !== NODE[system]) throw new Error('the Node download does not match its checksum');
     fs.mkdirSync('cache', { recursive: true });
     fs.writeFileSync(to, body);
   }
@@ -44,19 +44,25 @@ function zip(files) {
   return Buffer.concat([...parts, list, tail]);
 }
 
-(async () => {
-  const { node, license } = await getNode(), DIR = 'Flight Sim Radar for Mac/', ZIP = 'dist/Flight Sim Radar for Mac.zip', text = (f) => Buffer.from(fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n'));
+const text = (f) => Buffer.from(fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n'));
+// What's the same wherever it runs: [name, contents, can be run]
+async function program(system, config) {
+  const { node, license } = await getNode(system);
   const { outputFiles } = esbuild.buildSync({ entryPoints: ['server.js'], bundle: true, platform: 'node', target: 'node24', write: false });
-  const config = { port: 8765, onlyThisComputer: true, realPlanesNear: { name: 'Atlanta, GA', lat: 33.6407, lon: -84.4277 } };
+  return [
+    ['program/node', node, true],
+    ['program/radar.js', Buffer.from(outputFiles[0].contents)],
+    ['program/config.json', Buffer.from(JSON.stringify({ ...config, realPlanesNear: { name: 'Atlanta, GA', lat: 33.6407, lon: -84.4277 } }, null, 2) + '\n')],
+    ['program/Node license.txt', license],
+    ...['index.html', 'icon.png', 'map.json'].map((f) => ['program/public/' + f, fs.readFileSync(path.join('public', f))]),
+  ];
+}
+module.exports = { program, text, sha };
+
+if (require.main === module) (async () => {
+  const DIR = 'Flight Sim Radar for Mac/', ZIP = 'dist/Flight Sim Radar for Mac.zip';
+  const files = [['Start Radar.command', text('mac/Start Radar.command'), true], ['READ ME.txt', text('mac/READ-ME.txt')], ...await program('darwin-arm64', { port: 8765, onlyThisComputer: true })];
   fs.mkdirSync('dist', { recursive: true });
-  fs.writeFileSync(ZIP, zip([
-    [DIR + 'Start Radar.command', text('mac/Start Radar.command'), true],
-    [DIR + 'READ ME.txt', text('mac/READ-ME.txt')],
-    [DIR + 'program/node', node, true],
-    [DIR + 'program/radar.js', Buffer.from(outputFiles[0].contents)],
-    [DIR + 'program/config.json', Buffer.from(JSON.stringify(config, null, 2) + '\n')],
-    [DIR + 'program/Node license.txt', license],
-    ...['index.html', 'icon.png', 'map.json'].map((f) => [DIR + 'program/public/' + f, fs.readFileSync(path.join('public', f))]),
-  ]));
+  fs.writeFileSync(ZIP, zip(files.map(([name, ...rest]) => [DIR + name, ...rest])));
   console.log(`${ZIP}: ${(fs.statSync(ZIP).size / 1e6).toFixed(0)} MB\n${sha(fs.readFileSync(ZIP))}`);
 })();

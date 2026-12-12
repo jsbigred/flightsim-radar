@@ -14,7 +14,8 @@
     "start": "node server.js",
     "test": "node --test --test-force-exit test.js",
     "build": "node build-map.js && node build-exe.js",
-    "build:mac": "node build-mac.js"
+    "build:mac": "node build-mac.js",
+    "build:pi": "node build-pi.js"
   },
   "dependencies": {
     "node-simconnect": "^4.2.1"

@@ -1,0 +1,32 @@
+FLIGHT SIM RADAR FOR RASPBERRY PI
+
+The Pi runs the radar by itself, with no computer. An iPad, phone or any browser on the same Wi-Fi is the screen.
+It shows real planes, and VATSIM. Following a simulator needs the program on the sim's own PC or Mac.
+
+YOU NEED
+- A Raspberry Pi 3, 4, 5 or Zero 2 W, with its usual power supply
+- Raspberry Pi OS (64-bit). In Raspberry Pi Imager, set the hostname to "radar", your Wi-Fi, and turn SSH on.
+  The Lite version is fine: the Pi needs no screen.
+
+PUT IT ON THE PI
+1. On the Pi, or from a computer with  ssh you@radar.local , run these three lines:
+
+     curl -L https://github.com/jsbigred/flightsim-radar/releases/latest/download/flight-sim-radar-pi.tar.gz | tar xz
+     cd flight-sim-radar-pi
+     sudo ./install.sh
+
+2. It shows the address. With the hostname "radar", it's  http://radar.local:8080
+3. On the iPad, open that in Safari, tap Share, then Add to Home Screen, so it opens full screen.
+
+From then on it starts by itself whenever the Pi gets power.
+
+GOOD TO KNOW
+- Update: run the same three lines again. It keeps your place.
+- Take it off: sudo ./install.sh remove
+- See what it's doing: sudo journalctl -u flight-sim-radar -n 30
+- Different port: edit /opt/flight-sim-radar/config.json, then  sudo systemctl restart flight-sim-radar
+- In the 3D-printed console, a Pi fits in the open space behind the iPad. Run its power cable out of the back slot
+  next to the iPad's.
+- Only devices on your own network can open it. It runs as its own user and can't change anything else on the Pi.
+
+Real planes come from the volunteers of adsb.fi (https://adsb.fi), or adsb.lol when that can't answer.
