@@ -6,9 +6,10 @@ A radar display for a bare 9th-gen iPad (7th and 8th gen share the body), modell
 | File | What it is |
 |---|---|
 | [radar-console-3d-model.3mf](radar-console-3d-model.3mf) | The print file: a Bambu Studio project for the H2D, six plates |
+| [radar-console-x2d.3mf](radar-console-x2d.3mf) | The same console for the X2D, seven plates. [What's different](#for-the-x2d) |
 | [assembled-view.stl](assembled-view.stl) | Click it to spin the whole thing around in the browser. For looking only, not printing |
-| [make_console.py](make_console.py) | The model itself, with every size in it. Run it to check the fit and rewrite the print file |
-| h2d-settings.json | Printer settings that `make_console.py` puts in the print file |
+| [make_console.py](make_console.py) | The model itself, with every size in it. Run it to check the fit and rewrite the print file; `python make_console.py x2d` makes the X2D one |
+| h2d-settings.json, x2d-settings.json | Printer settings that `make_console.py` puts in the print files |
 
 ## Print
 
@@ -24,6 +25,25 @@ A radar display for a bare 9th-gen iPad (7th and 8th gen share the body), modell
 ![The six plates](../pictures/print-plates.png)
 
 Colors: tan, black, yellow, red, white, and clear PETG for the lamp. No supports. Also needed: eight M3x12 screws and eight 7 x 2 mm round magnets. It takes about 730 g of tan, so one 1 kg roll is enough: the back, floor and iPad stand are mostly open to save filament. Times and weights are Bambu Studio's estimates.
+
+## For the X2D
+
+The finished console has the same size and look. Only two parts change, to fit a 256 mm bed:
+- The hood comes in two halves. The seam is at scope height, mostly hidden behind the bezel.
+- The back wall stops at 250 mm, which leaves an opening at the top of the back.
+
+![The X2D version, and its hood in two halves seen from behind](../pictures/console-x2d.png)
+
+| Plate | Colors | What's on it | Time | Filament |
+|---|---|---|---|---|
+| 1 | tan, a little black | Bottom half of the hood | 3.9 h | 162 g |
+| 2 | tan, a little black | Top half of the hood | 4.4 h | 218 g |
+| 3 | tan | Base: shelf, back and iPad stand | 8.8 h | 368 g |
+| 4 to 7 | as plates 3 to 6 above | The small parts | 5.7 h | 81 g |
+
+It needs fourteen M3x12 screws instead of eight. Before step 1 below, join the halves: set the top on the bottom so the cones inside line them up, then drive six M3x12 screws up through the bottom half's inside edge. A screwdriver with a long shaft helps.
+
+It slices cleanly for the X2D, but hasn't been printed yet.
 
 ## Assemble
 

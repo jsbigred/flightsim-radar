@@ -7,12 +7,15 @@ covers the Home button: quarter turn and pull. The power lamp is clear and sits 
 Four pairs of 7 x 2 mm magnets hold the hood down, at the back corners, far from the iPad's smart-cover sleep sensor.
 
 Needs:  python -m pip install manifold3d matplotlib
-Run:    python make_console.py   -> checks every clearance, then writes radar-console.3mf (three H2D plates)
+Run:    python make_console.py       -> checks every clearance, then writes radar-console-3d-model.3mf for the H2D
+        python make_console.py x2d   -> the same console for a 256 mm printer (X2D), as radar-console-x2d.3mf: the hood in two
+                                        halves that bolt together behind the bezel, and a back wall that stops at 250 mm
 
 Front parts are modelled in their print frame: x = viewer's LEFT, y = up the face (v), z = into the console (n), face on
 the bed. World frame: x = viewer's right, y = back, z = up.
 """
 import math
+import sys
 import zipfile
 from pathlib import Path
 
@@ -29,6 +32,7 @@ TAN, BLACK, YELLOW, RED, WHITE, CLEAR = 1, 2, 3, 4, 5, 6      # filament slots
 # --- sizes (mm) ---
 IPAD_W, IPAD_H, IPAD_T = 174.1, 250.6, 7.5          # Apple's published size
 HOME_UP = 10.7                                      # Home button centre from the iPad's edge (middle of the bezel)
+X2D = "x2d" in sys.argv[1:]
 SIDE_FIT = 0.7                                      # iPad clearance per side
 LEAN = math.radians(10)
 W, D, WALL, FACE, FL = 248, 130, 2.4, 4, 4          # console width, box depth, walls, face and floor thickness
@@ -53,6 +57,10 @@ INK = 0.6                                           # depth of coloured legends
 RECESS = 1.2                                        # how deep knobs sit below the face
 MAG_R, MAG_D, MAG_Y = 3.625, 2.1, (60, 112)          # 7 x 2 mm disc magnets: pocket radius and depth; spots along each side
 BOSS = 11                                          # how far the hood's magnet blocks reach in from its walls
+SEAM = CV                                           # X2D: where the hood splits, up the face; the bezel hides most of it
+SEAM_SCREWS = [(s * x, n) for s in (-1, 1) for x, n in ((99, 11), (113.5, 30), (113.5, 80))]      # X2D: M3x12 screws through the seam: x, depth
+DOWEL = [(s * 113.5, n) for s in (-1, 1) for n in (14, 55)]                                  # X2D: cones that line the halves up
+BACK_TOP = 250 if X2D else 400                      # how high the base's back wall goes
 T, S, C = math.tan(LEAN), math.sin(LEAN), math.cos(LEAN)
 # Controls: name -> (kind, x, v) with x to the viewer's right. Same set, order and legends as the real panel.
 KNOBS = {
@@ -233,12 +241,37 @@ def hood():
     cut += [Manifold.extrude(stadium(22, 1.5, 90).translate((s * (44 + 5.2 * i), 284)), FACE + 1).translate((0, 0, -0.5)) for s in (-1, 1) for i in range(12)]   # speaker grilles
     cut.append(Manifold.extrude(CrossSection.square((61, 17), True).offset(1.5, circular_segments=32), 1.4).translate((0, 290, -1)))                            # data plate, glued on
     cut.append(box(-114.5, -99, -5, 24, -1, FACE + fil + 1))              # keyboard USB plug, viewer's right
-    cut += [to_world(side(stadium(42, 2.5, 34).translate((95, z)), sx - 8, sx + 8)) for z in range(40, 221, 20) for sx in (-HALF, HALF)]
+    cut += [to_world(side(stadium(42, 2.5, 34).translate((95, z)), sx - 8, sx + 8)) for z in range(40, 221, 20) for sx in (-HALF, HALF) if not (X2D and z in (120, 140))]
     cut.append(to_world(side(stadium(45, 8).translate((95, 258)), -HALF - 1, HALF + 1)))                                                                       # finger slots
     m -= union(cut)
     m += to_world(union(boss(x, y) for x, y in magnet_spots()))   # magnet blocks; to_world is its own inverse
     art = ink(legends()) ^ m
     return {TAN: m - art, BLACK: art}
+
+
+def halves(h):
+    """X2D: the hood cut across at SEAM into (bottom, top), each with a flange inside, screwed together from below."""
+    def along(x, n, r, v0, v1, r2=None):                                  # a round hole or peg running up the face
+        return cyl(0, 0, r, 0, v1 - v0, r2).rotate((-90, 0, 0)).translate((x, v0, n))
+    groove = union([box(-HALF - 1, HALF + 1, -0.4, 0.4, -0.4, 0.4).rotate((45, 0, 0))]
+                   + [box(-0.4, 0.4, -0.4, 0.4, -1, 160).rotate((0, 0, 45)).translate((q * HALF, 0, 0)) for q in (-1, 1)]).translate((0, SEAM, 0))
+    hole = cyl(0, CV, HOLE_R + 2, -1, FACE + 1)
+    out = []
+    for top in (False, True):
+        v0, v1 = (SEAM, SEAM + 10) if top else (SEAM - 4, SEAM)
+        fl = union(box(*sorted((q * a, q * (HALF - 1))), v0, v1, FACE - 0.5, n) for q in (-1, 1) for a, n in ((93, 17), (106.5, 92)))
+        cut = [along(x, n, PILOT / 2 if top else CLEAR_D / 2, v0 - 1, v1 - (1 if top else -1)) for x, n in SEAM_SCREWS] + [groove, hole]
+        part = {}
+        for c, m in h.items():
+            m = m.trim_by_plane((0, 1, 0), SEAM) if top else m.trim_by_plane((0, -1, 0), -SEAM)
+            part[c] = (m + fl - union(cut) if c == TAN else m)
+        for x, n in DOWEL:
+            if top:
+                part[TAN] += along(x, n, 0.8, SEAM - 2.4, SEAM + 0.01, 3.2)
+            else:
+                part[TAN] -= along(x, n, 1.0, SEAM - 2.6, SEAM + 0.01, 3.4)
+        out.append(part)
+    return out
 
 
 def rose_pins():
@@ -419,7 +452,7 @@ def base():
         return CrossSection.batch_hull([CrossSection.circle(max(1, 12 - i), 96).translate((q * (HALF - 12), -SHELF_D + 12)) for q in (-1, 1)] + [CrossSection.square((W - 2 * i, 1)).translate((-HALF + i, 20))])
     sh -= Manifold.batch_hull([Manifold.extrude(tray(8), 0.01).translate((0, 0, DECK)), Manifold.extrude(tray(8 - (RIM + 1 - DECK) / 2), 0.01).translate((0, 0, RIM + 1))])
     b = sh + box(-HALF, HALF, sy - 1, D, 0, FL)
-    b += to_world(Manifold.extrude(outline(WALL + 0.6), 300)) ^ box(-x, x, D - WALL, D, 0, 400)      # back wall, following the hood's top corners
+    b += to_world(Manifold.extrude(outline(WALL + 0.6), 300)) ^ box(-x, x, D - WALL, D, 0, BACK_TOP)      # back wall, following the hood's top corners
     for s in (-1, 1):                                                     # locates the hood's sides
         b += side(CrossSection([[(24, FL - 1), (D - 1, FL - 1), (D - 1, FL + 12), (36, FL + 12)]]), *sorted((s * x, s * (x - 4))))
         b -= side([(0, FL + 6), (D, FL + 6), (D, FL + 14), (0, FL + 14)], *sorted((s * x, s * (x - 1)))) ^ box(-HALF, HALF, 0, D - WALL, 0, 40)
@@ -438,10 +471,10 @@ def base():
     clip = clip.translate((0, y, z0)) + Manifold.batch_hull([box(-4.4, 4.4, D - WALL - 0.5, D - 1, z0 - 14, z0), box(-4.4, 4.4, y + 2.5, D - 1, z0 - 0.2, z0 + 1)])
     b += clip.trim_by_plane((0, -1, 0), -(D - 1))
     for s in (-1, 1):                                                     # stiffens the back wall above the cradle
-        b += side([(D - 22, 180), (D - 1, 180), (D - 1, 274), (D - 5, 274), (D - 8, 200)], *sorted((s * CH, s * (CH + 3))))
+        b += side([(D - 22, 180), (D - 1, 180), (D - 1, 274), (D - 5, 274), (D - 8, 200)], *sorted((s * CH, s * (CH + 3)))).trim_by_plane((0, 0, -1), -BACK_TOP)
     # Nobody sees the back or the floor, so they are mostly holes. Every opening in the wall has a steep roof, to print without supports.
-    edge = CrossSection.square((2 * 82, 272 - 36)).translate((-82, 36))
-    back = lattice(edge, 41, 56, 6.5) - CrossSection.square((17, 36)).translate((-8.5, 211)) + CrossSection.batch_boolean([stadium(50, 8.5, 90).translate((s * 104, z)) for s in (-1, 1) for z in (50, 109, 168, 227)], OpType.Add)
+    edge = CrossSection.square((2 * 82, (238 if X2D else 272) - 36)).translate((-82, 36))
+    back = lattice(edge, 41, 56, 6.5) - CrossSection.square((17, 36)).translate((-8.5, 211)) + CrossSection.batch_boolean([stadium(l, 8.5, 90).translate((s * 104, z)) for s in (-1, 1) for z, l in ((50, 50), (109, 50), (168, 50), (219, 36) if X2D else (227, 50))], OpType.Add)
     cut = [Manifold.extrude(back, 12).rotate((90, 0, 0)).translate((0, D + 5, 0))]
     floor = [CrossSection.square((44, 78), True).offset(4, circular_segments=32).translate((u, 75)) for u in (-58, 0, 58)] + [stadium(80, 8, 90).translate((s * 104, 75)) for s in (-1, 1)]
     cut.append(Manifold.extrude(CrossSection.batch_boolean(floor, OpType.Add), FL + 2).translate((0, 0, -1)))
@@ -452,6 +485,8 @@ def base():
 # --- putting it together ---
 def build():
     p = {f.__name__: f() for f in (hood, base, rose, bezel, toggle, handle, home_knob, dataplate, lens)}
+    if X2D:
+        p["hood_bottom"], p["hood_top"] = halves(p.pop("hood"))
     return p | {k: knob(k) for k in KNOB_D}
 
 
@@ -462,7 +497,8 @@ def world(p):
 
     def face(part, x, v, height):
         return put(part, lambda m: to_world(m.translate((-x, v, -height))))
-    w = {"base": p["base"], "hood": put(p["hood"], to_world), "rose": face(p["rose"], 0, CV, ROSE_T), "bezel": face(p["bezel"], 0, CV, BEZ_H)}
+    hood = p.get("hood") or {c: p["hood_bottom"][c] + p["hood_top"][c] for c in p["hood_top"]}
+    w = {"base": p["base"], "hood": put(hood, to_world), "rose": face(p["rose"], 0, CV, ROSE_T), "bezel": face(p["bezel"], 0, CV, BEZ_H)}
     for n, (kind, x, v) in KNOBS.items():
         w["knob " + n] = face(p[kind], x, v, KNOB_H[kind])
     for n, (x, v, up) in TOGGLES.items():
@@ -541,13 +577,19 @@ def check(w):
     for q in keep:
         assert (art ^ q).area() < 0.01, f"a legend is covered near {(art ^ q).bounds()}"
     assert abs(art.area() - sum(a.area() for a in art.decompose())) < 0.01
+    if X2D:
+        a, b = (union(q.values()) for q in halves(hood()))
+        assert hit(a, b) < 1.0 and a.min_gap(b, 5) < 0.01, f"the hood's halves don't meet: {hit(a, b):.1f}"
+        for x, n in SEAM_SCREWS:                                               # seam screws: room for the head, and a straight way in for the screwdriver
+            shaft = to_world(Manifold.cylinder(SEAM - 4.05, 3.0).rotate((-90, 0, 0)).translate((x, 0, n)))
+            assert hit(shaft, off) < 0.01, f"no way in for the seam screw at {x},{n}: {hit(shaft, off):.1f}"
     bb = union(w.values()).bounding_box()
     assert bb[2] > -0.01, "something pokes below the desk"
     print(f"assembled {bb[3]-bb[0]:.0f} wide x {bb[4]-bb[1]:.0f} deep (with shelf) x {bb[5]:.0f} tall mm; all clearance checks pass")
 
 
 # --- print file ---
-BED = (350, 320)
+BED = (256, 256) if X2D else (350, 320)
 FILAMENTS = [("tan", "#CDB98C"), ("black", "#1C1C1E"), ("yellow", "#F4C20D"), ("red", "#C12E1F"), ("white", "#F2F2EE"), ("clear PETG", "#FFFFFF80")]
 # No plate needs more than two colours: plate -> what's on it, and where from the middle
 PLATES = {
@@ -561,12 +603,16 @@ PLATES = {
 
 def plates(p):
     """H2D plates, the two big ones first: {plate name: [(part name, {colour: solid} in bed coordinates)]}"""
-    def put(name, x, y):
+    def put(name, x, y, turn=0):
         z = min(m.bounding_box()[2] for m in p[name].values())
-        return name.replace("_", " "), {c: m.translate((x, y, -z)) for c, m in p[name].items()}
-    out = {"hood": [put("hood", 129, 1)], "base": [put("base", 175, 148)]}
+        return name.replace("_", " "), {c: m.rotate((0, 0, turn)).translate((x, y, -z)) for c, m in p[name].items()}
+    if X2D:                                                               # turned so both nozzles reach all of it: the second one misses the left 20 mm
+        out = {"hood bottom": [put("hood_bottom", 186, 128, 90)], "hood top": [put("hood_top", 186 + SEAM, 128, 90)], "base": [put("base", 128, 128 - (D - SHELF_D) / 2)]}
+    else:
+        out = {"hood": [put("hood", 129, 1)], "base": [put("base", 175, 148)]}
+    cx, cy = (138, 136) if X2D else (130, 165)
     for plate, stuff in PLATES.items():
-        out[plate] = [put(n, 130 + x, 165 + y) for n, x, y in stuff]
+        out[plate] = [put(n, cx + x, cy + y) for n, x, y in stuff]
         assert len({c for _, q in out[plate] for c in q}) <= 2, f"{plate} needs more than two colours"
         solid = [(n, union(q.values())) for n, q in out[plate]]
         for i, (a, m) in enumerate(solid):
@@ -627,7 +673,7 @@ def write_project(pl, path):
         for n, mesh in files.items():
             z.writestr(n, f'{head}<model {ns}><metadata name="BambuStudio:3mfVersion">1</metadata><resources>{mesh}</resources><build/></model>')
         z.writestr("Metadata/model_settings.config", f"{head}<config>{conf}{plate_conf}</config>")
-        z.write(HERE / "h2d-settings.json", "Metadata/project_settings.config")      # H2D, 0.2 mm Standard; Bambu Studio crashes on a project without one
+        z.write(HERE / ("x2d-settings.json" if X2D else "h2d-settings.json"), "Metadata/project_settings.config")      # 0.2 mm Standard; Bambu Studio crashes on a project without one
 
 
 if __name__ == "__main__":
@@ -637,4 +683,4 @@ if __name__ == "__main__":
             assert m.status().name == "NoError" and not m.is_empty(), f"bad mesh: {n} {col}"
         assert sum(q.volume() > 0.5 for q in union(part.values()).decompose()) == 1, f"{n} is in pieces"
     check(world(parts))
-    write_project(plates(parts), HERE / "radar-console-3d-model.3mf")
+    write_project(plates(parts), HERE / ("radar-console-x2d.3mf" if X2D else "radar-console-3d-model.3mf"))

@@ -33,7 +33,7 @@ The console pictures are computer renderings with a real screenshot placed on th
 - **Program for the sim PC:** [Flight Sim Radar.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow [SETUP.txt](SETUP.txt)
 - **Mac with an Apple chip (M1 or newer):** [Flight Sim Radar for Mac.zip](https://github.com/jsbigred/flightsim-radar/releases/latest), then follow its [READ ME](mac/READ-ME.txt). Shows real planes, or X-Plane
 - **Raspberry Pi 3, 4, 5 or Zero 2 W, no computer needed:** three lines to paste, in its [READ ME](pi/READ-ME.txt). The iPad is the screen and the Pi sits inside the console. Shows real planes and VATSIM, not a simulator
-- **3D print files and assembly:** [console](console/README.md)
+- **3D print files and assembly:** [console](console/README.md), for the Bambu H2D or X2D
 - **Is it safe?** [What it opens, sends and protects](SECURITY.md)
 
 ## What it does
